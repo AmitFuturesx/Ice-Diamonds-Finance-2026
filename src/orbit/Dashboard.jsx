@@ -278,15 +278,6 @@ export default function Dashboard(props) {
         </div>
       </section>
 
-      {/* ---------- 1b. who is demanding money ---------- */}
-      <section className="ice-row" id="ice-demands">
-        <div className="ice-row-head">
-          <h2 className="sec-title">מי דורש תשלום</h2>
-          <p className="sec-sub">כל מי שסומן 😠 או 😐 ועוד לא קיבל את הכסף, במקום אחד</p>
-        </div>
-        <DemandBoard items={items} leftTotal={all.left} save={save} notify={notify} onNavigate={onNavigate} />
-      </section>
-
       {/* ---------- 2. category blocks ---------- */}
       <section className="ice-row">
         <div className="ice-row-head">
@@ -336,6 +327,15 @@ export default function Dashboard(props) {
           notify={notify}
           d={10}
         />
+      </section>
+
+      {/* ---------- 3c. who is demanding money ---------- */}
+      <section className="ice-row" id="ice-demands">
+        <div className="ice-row-head">
+          <h2 className="sec-title">מי דורש תשלום</h2>
+          <p className="sec-sub">כל מי שסומן 😠 או 😐 ועוד לא קיבל את הכסף, במקום אחד</p>
+        </div>
+        <DemandBoard items={items} leftTotal={all.left} save={save} notify={notify} onNavigate={onNavigate} />
       </section>
 
       {/* ---------- 4. charts ---------- */}
