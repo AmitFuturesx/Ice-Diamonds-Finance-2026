@@ -7,7 +7,7 @@ export const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 export const easeOut = (t) => 1 - Math.pow(1 - t, 3)
 /** Delay (ms) for script-driven animations so they start once card `d` has landed. */
-export const useEnter = (d = 0, extra = 0) => d * STAGGER + extra
+export const useEnter = (d = 0, extra = 0) => Math.min(d, 8) * STAGGER + extra
 
 /** Live pixel size of an element (charts draw in real pixels). */
 export function useSize(ref) {
@@ -68,6 +68,52 @@ export function useTween(target, duration = 700, initial = target, delay = 0) {
 export function useStable(values) {
   const sig = values.join('|')
   return useMemo(() => (sig ? sig.split('|').map(Number) : []), [sig])
+}
+
+/**
+ * Same motion as useCountUp, but writes the text straight into the element:
+ * no React render per frame. Attach the returned ref to an EMPTY element.
+ * The start delay applies only to the first count, and an interrupted count
+ * continues from where it was (so 0 and quick filter changes always land right).
+ */
+export function useCountUpText(value, format, duration = 800, delay = 0) {
+  const ref = useRef(null)
+  const shown = useRef(null)
+  const fmt = useRef(format)
+  fmt.current = format
+  useLayoutEffect(() => {
+    const el = ref.current
+    const write = (x) => {
+      if (el) el.textContent = fmt.current(x)
+    }
+    const first = shown.current == null
+    const from = first ? 0 : shown.current
+    if (reducedMotion() || from === value) {
+      shown.current = value
+      write(value)
+      return undefined
+    }
+    shown.current = from
+    write(from)
+    let raf = 0
+    let start = 0
+    const step = (now) => {
+      if (!start) start = now
+      const t = Math.min(1, Math.max(0, (now - start) / duration))
+      const x = from + (value - from) * easeOut(t)
+      shown.current = t < 1 ? x : value
+      write(shown.current)
+      if (t < 1) raf = requestAnimationFrame(step)
+    }
+    const timer = window.setTimeout(() => {
+      raf = requestAnimationFrame(step)
+    }, first ? delay : 0)
+    return () => {
+      window.clearTimeout(timer)
+      cancelAnimationFrame(raf)
+    }
+  }, [value, duration, delay])
+  return ref
 }
 
 /** Counts a number up from zero on mount, then glides between later values. */

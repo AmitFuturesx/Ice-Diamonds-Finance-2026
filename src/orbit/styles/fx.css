@@ -9,12 +9,12 @@
 .card-in,
 .rise {
   animation: cardIn 0.45s var(--out) both;
-  animation-delay: calc(var(--base, 0ms) + var(--d, 0) * 40ms);
+  animation-delay: calc(var(--base, 0ms) + min(var(--d, 0), 8) * 40ms);
 }
 /* content rises together with its card, so a card never shows up empty */
 .rv {
   animation: rv 0.4s var(--out) both;
-  animation-delay: calc(var(--base, 0ms) + var(--d, 0) * 40ms + 30ms + var(--i, 0) * 20ms);
+  animation-delay: calc(var(--base, 0ms) + min(var(--d, 0), 8) * 40ms + 30ms + min(var(--i, 0), 8) * 20ms);
 }
 .page-head .word {
   animation: wordIn 0.5s var(--out) both;

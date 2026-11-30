@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Icon from './Icon'
-import { compact, ils, monotone, num, placePill, toArea, useCountUp, useEnter, useFontsReady, usePopover, useSize, useStable, useTween } from './lib'
+import { compact, ils, monotone, num, placePill, toArea, useCountUpText, useEnter, useFontsReady, usePopover, useSize, useStable, useTween } from './lib'
 
 const cleanId = (id) => id.replace(/[^a-zA-Z0-9_-]/g, '')
 
@@ -452,8 +452,8 @@ const TONE = { green: 'var(--green)', teal: 'var(--teal-2)', purple: 'var(--purp
 
 export function Kpi({ icon, label, value, format = 'money', decimals = 0, delta, goodWhenUp = true, tone = 'green', spark, d = 0, foot, onClick, active }) {
   const delay = useEnter(d, 120)
-  const v = useCountUp(value, 1300, delay)
-  const text = format === 'money' ? ils(v, decimals) : format === 'pct' ? `${v.toFixed(decimals)}%` : num(v, decimals)
+  const text = (v) => (format === 'money' ? ils(v, decimals) : format === 'pct' ? `${v.toFixed(decimals)}%` : num(v, decimals))
+  const valueRef = useCountUpText(value, text, 900, delay)
   const Tag = onClick ? 'button' : 'div'
   return (
     <Tag
@@ -470,9 +470,7 @@ export function Kpi({ icon, label, value, format = 'money', decimals = 0, delta,
         <span className="kpi-label">{label}</span>
         {delta != null && <Delta value={delta} goodWhenUp={goodWhenUp} />}
       </div>
-      <b className="kpi-value rv" style={{ '--i': 1 }}>
-        {text}
-      </b>
+      <b className="kpi-value rv" style={{ '--i': 1 }} ref={valueRef} />
       {spark && spark.length > 1 && <Sparkline data={spark} color={TONE[tone]} d={d} />}
       {foot && (
         <p className="kpi-foot rv" style={{ '--i': 2 }}>

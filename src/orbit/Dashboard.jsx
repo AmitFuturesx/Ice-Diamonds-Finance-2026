@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Icon from './Icon'
 import { BarChart, Delta, Floating, MOODS, MoodPill, PageHead, Pill, Segmented, StatusPill, nextMood, nextStatus } from './kit'
-import { compact, ils, ilsK, monotone, num, pctChange, placePill, toArea, useCountUp, usePopover, useEnter, useFontsReady, useSize, useStable, useTween } from './lib'
+import { compact, ils, ilsK, monotone, num, pctChange, placePill, toArea, useCountUpText, usePopover, useEnter, useFontsReady, useSize, useStable, useTween } from './lib'
 import { computePay, VAT_RATE } from '../lib/payroll'
 import { dbService } from '../lib/supabase'
 import { Modal, MonthBar } from './pages/common'
@@ -52,9 +52,9 @@ const payrollOf = (employees, rows = []) => {
 }
 
 /** Amount that counts up when it appears or changes. */
+const moneyText = (x) => ils(Math.round(x))
 function Money({ v, d = 0 }) {
-  const x = useCountUp(v, 1100, useEnter(d, 120))
-  return <>{ils(Math.round(x))}</>
+  return <span ref={useCountUpText(v, moneyText, 800, useEnter(d, 120))} />
 }
 
 /* ============================================================== */
@@ -799,7 +799,7 @@ function CashFlow({ series, monthName, totalIncome }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.map((d) => `${d.income}:${d.expenses}`).join('|'), show.income, show.expenses, mode])
   const dom = useTween(useStable(domain), 750)
-  const count = useCountUp(totalIncome, 1100, useEnter(2, 150))
+  const countRef = useCountUpText(totalIncome, moneyText, 800, useEnter(2, 150))
 
   const canvasRef = useRef(null)
   const { w, h } = useSize(canvasRef)
@@ -834,7 +834,7 @@ function CashFlow({ series, monthName, totalIncome }) {
       <div className="sec-head">
         <h2 className="sec-title">תזרים</h2>
         <p className="sec-sub">
-          <b>{ils(Math.round(count))}</b> נכנסו ב{monthName}
+          <b ref={countRef} /> נכנסו ב{monthName}
         </p>
       </div>
 
