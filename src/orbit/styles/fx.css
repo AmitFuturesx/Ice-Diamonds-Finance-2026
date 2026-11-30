@@ -8,17 +8,17 @@
 ------------------------------------------------------------------- */
 .card-in,
 .rise {
-  animation: cardIn 0.65s var(--out) both;
-  animation-delay: calc(var(--base, 0ms) + var(--d, 0) * 60ms);
+  animation: cardIn 0.45s var(--out) both;
+  animation-delay: calc(var(--base, 0ms) + var(--d, 0) * 40ms);
 }
 /* content rises together with its card, so a card never shows up empty */
 .rv {
-  animation: rv 0.55s var(--out) both;
-  animation-delay: calc(var(--base, 0ms) + var(--d, 0) * 60ms + 40ms + var(--i, 0) * 35ms);
+  animation: rv 0.4s var(--out) both;
+  animation-delay: calc(var(--base, 0ms) + var(--d, 0) * 40ms + 30ms + var(--i, 0) * 20ms);
 }
 .page-head .word {
-  animation: wordIn 0.9s var(--out) both;
-  animation-delay: calc(var(--base, 0ms) + var(--i, 0) * 80ms);
+  animation: wordIn 0.5s var(--out) both;
+  animation-delay: calc(var(--base, 0ms) + var(--i, 0) * 45ms);
 }
 
 /* intro: cards land with v22's tilt */
@@ -82,15 +82,13 @@
 @keyframes rv {
   from {
     opacity: 0;
-    transform: translateY(10px);
-    filter: blur(4px);
+    transform: translateY(8px);
   }
 }
 @keyframes wordIn {
   from {
     opacity: 0;
     transform: translateY(70%) rotate(2deg);
-    filter: blur(10px);
   }
 }
 @keyframes rise {
@@ -115,7 +113,6 @@
   from {
     opacity: 0;
     transform: translateY(6px);
-    filter: blur(3px);
   }
 }
 @keyframes fadeIn {

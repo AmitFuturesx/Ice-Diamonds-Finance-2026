@@ -178,7 +178,7 @@
 }
 .tk-halo {
   fill: rgb(58 135 160 / 0.16);
-  animation: halo 2.4s ease-in-out infinite;
+  animation: halo 2.4s ease-in-out 2;
   transform-box: fill-box;
   transform-origin: center;
 }

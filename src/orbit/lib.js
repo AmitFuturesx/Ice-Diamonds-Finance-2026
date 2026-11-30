@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 /* ---------------- motion ---------------- */
-export const STAGGER = 60
+export const STAGGER = 40
 export const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 export const easeOut = (t) => 1 - Math.pow(1 - t, 3)
