@@ -368,6 +368,15 @@ html[data-theme='dark'] .ice-pop-row.is-angry {
 html[data-theme='dark'] .ice-check {
   background: var(--card);
 }
+html[data-theme='dark'] .ice-dem-sum {
+  background: #3a2224;
+}
+html[data-theme='dark'] .ice-dem-tab:hover {
+  background: var(--card);
+}
+html[data-theme='dark'] .ice-dem-tab.is-on {
+  background: var(--card);
+}
 html[data-theme='dark'] .ice-need-row.is-missing,
 html[data-theme='dark'] .ice-need-row.is-failed {
   background: #33281a;

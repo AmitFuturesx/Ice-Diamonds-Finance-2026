@@ -71,6 +71,7 @@ html[data-theme='dark'] input[type='date']::-webkit-calendar-picker-indicator {
 
 /* translucent white chips that sat on light rows */
 html[data-theme='dark'] .ice-pop-amt,
+html[data-theme='dark'] .ice-dem-tab,
 html[data-theme='dark'] .task-mood {
   background: rgb(255 255 255 / 0.08);
 }

@@ -278,6 +278,15 @@ export default function Dashboard(props) {
         </div>
       </section>
 
+      {/* ---------- 1b. who is demanding money ---------- */}
+      <section className="ice-row" id="ice-demands">
+        <div className="ice-row-head">
+          <h2 className="sec-title">מי דורש תשלום</h2>
+          <p className="sec-sub">כל מי שסומן 😠 או 😐 ועוד לא קיבל את הכסף, במקום אחד</p>
+        </div>
+        <DemandBoard items={items} leftTotal={all.left} save={save} notify={notify} onNavigate={onNavigate} />
+      </section>
+
       {/* ---------- 2. category blocks ---------- */}
       <section className="ice-row">
         <div className="ice-row-head">
@@ -409,6 +418,158 @@ function CatBlock({ c, d, onOpen, onPage }) {
         </button>
       </div>
     </section>
+  )
+}
+
+/* ============================================================== */
+/* Everyone demanding money (😠 / 😐, not fully paid), one row per
+   supplier per category: who, how much, and the total.             */
+const DEMAND_TABS = [
+  { id: 'all', label: 'כולם' },
+  { id: 'angry', label: 'דורשים את הכסף', emoji: MOODS.angry.emoji },
+  { id: 'neutral', label: 'העירו על זה', emoji: MOODS.neutral.emoji }
+]
+function DemandBoard({ items, leftTotal, save, notify, onNavigate }) {
+  const [tab, setTab] = useState('all')
+  const groups = useMemo(() => {
+    const by = new Map()
+    for (const o of items) {
+      if (isPaid(o) || (o.mood !== 'angry' && o.mood !== 'neutral')) continue
+      const k = `${o.cat}|${o.name.trim()}`
+      const g = by.get(k) || { key: k, cat: o.cat, name: o.name.trim(), list: [], amount: 0, mood: 'neutral' }
+      g.list.push(o)
+      g.amount += o.amount
+      if (o.mood === 'angry') g.mood = 'angry'
+      by.set(k, g)
+    }
+    return [...by.values()].sort((a, b) => MOOD_RANK[a.mood] - MOOD_RANK[b.mood] || b.amount - a.amount)
+  }, [items])
+  const part = (m) => {
+    const l = m === 'all' ? groups : groups.filter((g) => g.mood === m)
+    return { n: l.length, total: l.reduce((a, g) => a + g.amount, 0), list: l }
+  }
+  const sum = { all: part('all'), angry: part('angry'), neutral: part('neutral') }
+  const shown = sum[tab].list
+  const pctOfLeft = leftTotal ? Math.round((sum.all.total / leftTotal) * 100) : 0
+  const angryPct = sum.all.total ? (sum.angry.total / sum.all.total) * 100 : 0
+
+  const payGroup = (g) => {
+    const before = g.list.map((o) => [o, o.status])
+    g.list.forEach((o) => save(o, { status: PAID }))
+    notify?.(`סומן כשולם: ${g.name}, ${ils(g.amount)}`, {
+      tone: 'success',
+      duration: 7000,
+      action: { label: 'בטל', run: () => before.forEach(([o, s]) => save(o, { status: s })) }
+    })
+  }
+  const moodGroup = (g) => {
+    const next = nextMood(g.mood)
+    g.list.forEach((o) => save(o, { mood: next }))
+    if (next === 'happy') {
+      notify?.(`${g.name} סומן כרגוע ויצא מהרשימה`, {
+        tone: 'success',
+        duration: 7000,
+        action: { label: 'בטל', run: () => g.list.forEach((o) => save(o, { mood: o.mood })) }
+      })
+    }
+  }
+  const where = (g) => {
+    const days = [...new Set(g.list.map((o) => o.dayKey))]
+    const day = days.length === 1 ? (days[0] === 'unknown' ? 'בלי תאריך תשלום' : `לתשלום ב־${DAY_LABEL[days[0]]}`) : null
+    return [CAT[g.cat].title, g.list.length > 1 ? `${g.list.length} חיובים` : g.list[0].sub, day].filter(Boolean).join(', ')
+  }
+
+  if (!sum.all.n) {
+    return (
+      <div className="card ice-dem-empty card-in" style={{ '--d': 1 }}>
+        <span className="ice-bal-ic">
+          <Icon name="check" />
+        </span>
+        <div>
+          <b>אף ספק לא דורש כסף כרגע</b>
+          <small>ספק שמסמנים לידו 😠 או 😐 בעמודי ההוצאות והחובות יופיע כאן עם הסכום</small>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="card ice-dem card-in" style={{ '--d': 1 }}>
+      <div className="ice-dem-sum">
+        <span className="ice-bal-top">
+          <span className="ice-bal-ic">
+            <Icon name="clock" />
+          </span>
+          סה״כ דורשים כסף
+        </span>
+        <b className="ice-dem-total">
+          <Money v={sum.all.total} d={2} />
+        </b>
+        <small className="ice-dem-note">
+          {sum.all.n ? (
+            <>
+              {pl(sum.all.n, 'ספק מחכה', 'ספקים מחכים')} לתשלום
+              {pctOfLeft > 0 && <>, {pctOfLeft}% ממה שנותר לשלם החודש</>}
+            </>
+          ) : (
+            'אף אחד לא לוחץ כרגע'
+          )}
+        </small>
+        {sum.all.n > 0 && (
+          <div className="ice-dem-bar" role="img" aria-label={`${Math.round(angryPct)}% מהסכום אצל מי שדורש את הכסף`}>
+            <i className="is-angry" style={{ width: `${angryPct}%` }} />
+            <i className="is-neutral" style={{ width: `${100 - angryPct}%` }} />
+          </div>
+        )}
+        <div className="ice-dem-tabs" role="tablist" aria-label="סינון לפי מצב הספק">
+          {DEMAND_TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              className={`ice-dem-tab ice-dem-tab--${t.id} ${tab === t.id ? 'is-on' : ''}`}
+              onClick={() => setTab(t.id)}
+            >
+              <span>
+                {t.emoji && <span className="mood-emoji">{t.emoji}</span>} {t.label}
+              </span>
+              <b>{ils(sum[t.id].total)}</b>
+              <small>{pl(sum[t.id].n, 'ספק', 'ספקים')}</small>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <ul className="ice-dem-list" aria-label="רשימת הדורשים">
+        {shown.map((g) => (
+          <li key={g.key} className={`ice-pop-row is-${g.mood}`}>
+            <button type="button" className="ice-check" onClick={() => payGroup(g)} aria-label={`סימון כשולם: ${g.name}`} title="סימון כשולם">
+              <Icon name="check" />
+            </button>
+            <div className="ice-pop-main">
+              <p className="ice-pop-name">
+                <b>{g.name}</b>
+                <span className="ice-pop-amt">{ils(g.amount)}</span>
+              </p>
+              <span className="ice-pop-where">{where(g)}</span>
+            </div>
+            <div className="ice-pop-pills">
+              <MoodPill mood={g.mood} onClick={() => moodGroup(g)} />
+              <button type="button" className="icon-btn icon-btn--soft ice-dem-go" onClick={() => onNavigate?.(CAT[g.cat].page)} aria-label={`לעמוד ${CAT[g.cat].title}`} title={`לעמוד ${CAT[g.cat].title}`}>
+                <Icon name="chevronLeft" />
+              </button>
+            </div>
+          </li>
+        ))}
+        {shown.length === 0 && (
+          <li className="ice-pop-empty">
+            <Icon name="check" />
+            אין ספקים במצב הזה
+          </li>
+        )}
+      </ul>
+    </div>
   )
 }
 

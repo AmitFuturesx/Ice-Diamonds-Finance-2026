@@ -1232,7 +1232,12 @@ export default function App() {
               <span className="text-lg">⏰</span>
               <div>
                 <div className="text-sm font-bold text-rose-600">עבר זמן התשלום!</div>
-                <div className="text-[11px] text-slate-500">{payNotif.length} ספקים ממתינים לתשלום</div>
+                <div className="text-xs text-slate-500">
+                  {payNotif.length} ספקים ממתינים לתשלום, סה״כ{' '}
+                  <b className="font-mono text-rose-600">
+                    {payNotif.reduce((a, v) => a + v.amount, 0).toLocaleString('he-IL', { style: 'currency', currency: 'ILS', maximumFractionDigits: 0 })}
+                  </b>
+                </div>
               </div>
             </div>
             <button
@@ -1255,6 +1260,19 @@ export default function App() {
                 </span>
               </div>
             ))}
+          </div>
+          <div className="px-3 pb-3">
+            <button
+              onClick={() => {
+                setPayNotif(null);
+                setActivePage('dashboard');
+                // wait for the dashboard to render, then bring the section into view
+                setTimeout(() => document.getElementById('ice-demands')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+              }}
+              className="w-full text-sm font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg px-3 py-2 transition-colors"
+            >
+              לרשימה המלאה בלוח הבקרה
+            </button>
           </div>
         </div>
       )}
