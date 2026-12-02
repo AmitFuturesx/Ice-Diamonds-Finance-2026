@@ -13,6 +13,8 @@ const fmtDate = (s) => {
 }
 const hhmm = (iso) => (iso ? new Date(iso).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }) : '')
 const n0 = (v) => Number(v) || 0
+/** Collected a different amount than the deal said to collect (Amit: show it to the office). */
+const cashOff = (j) => n0(j.cash_collected) !== n0(j.cash_due) && (n0(j.cash_collected) > 0 || n0(j.cash_due) > 0)
 
 export default function CourierMonth({ activeMonthId, monthYear, monthNumber, monthLabel, notify }) {
   const [rows, setRows] = useState(null)
@@ -30,9 +32,10 @@ export default function CourierMonth({ activeMonthId, monthYear, monthNumber, mo
     const by = {}
     for (const j of rows || []) {
       const k = j.courier_id || j.courier_name
-      by[k] ||= { id: k, name: j.courier_name, kind: j.courier_kind, jobs: [], pay: 0, cashOut: 0, handed: 0 }
+      by[k] ||= { id: k, name: j.courier_name, kind: j.courier_kind, jobs: [], pay: 0, cashOut: 0, handed: 0, off: [] }
       by[k].jobs.push(j)
       by[k].pay += n0(j.price)
+      if (cashOff(j)) by[k].off.push(j)
       if (n0(j.cash_collected) > 0 && !j.cash_arrived_at) {
         by[k].cashOut += n0(j.cash_collected)
         if (j.cash_handed_at) by[k].handed += n0(j.cash_collected)
@@ -41,9 +44,14 @@ export default function CourierMonth({ activeMonthId, monthYear, monthNumber, mo
     return Object.values(by).sort((a, b) => b.jobs.length - a.jobs.length)
   }, [rows])
   const cur = couriers.find((c) => c.id === pick) || couriers[0]
-  const cashArrived = (c) => {
+  const [saving, setSaving] = useState(false)
+  const cashArrived = async (c) => {
+    setSaving(true)
+    const res = await dbService.courierCashArrived(c.id)
+    setSaving(false)
+    if (!res.ok) return notify?.(res.error || 'לא נשמר, נסו שוב', { tone: 'danger' })
     const at = new Date().toISOString()
-    setRows((rs) => rs.map((j) => ((j.courier_id || j.courier_name) === c.id && j.cash_handed_at && !j.cash_arrived_at && n0(j.cash_collected) > 0 ? { ...j, cash_arrived_at: at } : j)))
+    setRows((rs) => rs.map((j) => ((j.courier_id || j.courier_name) === c.id && !j.cash_arrived_at && n0(j.cash_collected) > 0 ? { ...j, cash_arrived_at: at } : j)))
     notify?.(`סומן שהכסף של ${c.name} הגיע`, { tone: 'success' })
   }
 
@@ -83,13 +91,32 @@ export default function CourierMonth({ activeMonthId, monthYear, monthNumber, mo
         ))}
       </div>
 
-      {cur.handed > 0 && (
+      {cur.off.length > 0 && (
+        <div className="cm-off" role="alert">
+          <Icon name="coins" />
+          <span>
+            {cur.off.map((j) => (
+              <span key={j.id} className="cm-off-line">
+                <b>
+                  משלוח מס׳ {j.id}, {j.customer_name}:
+                </b>{' '}
+                {cur.name} גבה {ils(n0(j.cash_collected))}, היה צריך לגבות {n0(j.cash_due) ? ils(n0(j.cash_due)) : 'כלום'}.
+              </span>
+            ))}
+          </span>
+        </div>
+      )}
+
+      {cur.cashOut > 0 && (
         <div className="cm-handed" role="status">
           <span>
-            <b>{cur.name} דיווח שהעביר לאליאב {ils(cur.handed)} במזומן.</b> הכסף אצלכם?
+            <b>
+              אצל {cur.name} {ils(cur.cashOut)} במזומן של לקוחות.
+            </b>{' '}
+            {cur.handed > 0 ? `הוא דיווח שהעביר ${ils(cur.handed)}.` : 'כשהכסף מגיע לאליאב, מסמנים כאן.'}
           </span>
-          <button type="button" className="btn btn--primary btn--sm" onClick={() => cashArrived(cur)}>
-            <Icon name="check" /> הכסף הגיע
+          <button type="button" className="btn btn--primary btn--sm" onClick={() => cashArrived(cur)} disabled={saving}>
+            <Icon name="check" /> {saving ? 'שומר…' : 'הכסף הגיע'}
           </button>
         </div>
       )}
@@ -130,6 +157,7 @@ export default function CourierMonth({ activeMonthId, monthYear, monthNumber, mo
                   {n0(j.cash_collected) > 0 ? (
                     <span className="cj-who">
                       {ils(n0(j.cash_collected))}
+                      {cashOff(j) && <small className="cm-due">היה צריך {n0(j.cash_due) ? ils(n0(j.cash_due)) : 'כלום'}</small>}
                       <small className={j.cash_arrived_at ? '' : j.cash_handed_at ? 'cm-wait' : 'cm-due'}>{j.cash_arrived_at ? 'הכסף הגיע' : j.cash_handed_at ? 'דיווח שהעביר' : 'עוד אצלו'}</small>
                     </span>
                   ) : (

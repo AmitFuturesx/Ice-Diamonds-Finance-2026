@@ -99,7 +99,7 @@ export default function CourierPage({ token }) {
 }
 
 /* ---------- היום ---------- */
-export function Today({ jobs, done, dispatcher, update, finish }) {
+export function Today({ jobs, done, dispatcher, update, finish, readOnly = false }) {
   const due = jobs.reduce((a, j) => a + n0(j.cash_due), 0)
   const needRunner = dispatcher ? jobs.filter((j) => !j.runner_phone).length : 0
   return (
@@ -125,7 +125,7 @@ export function Today({ jobs, done, dispatcher, update, finish }) {
         </div>
       )}
       {jobs.map((j) => (
-        <JobCard key={j.id} j={j} dispatcher={dispatcher} onChange={(p) => update(j.id, p)} onFinish={(cash) => finish(j, cash)} />
+        <JobCard key={j.id} j={j} dispatcher={dispatcher} readOnly={readOnly} onChange={(p) => update(j.id, p)} onFinish={(cash) => finish(j, cash)} />
       ))}
     </>
   )
@@ -137,7 +137,7 @@ function stageOf(j, dispatcher) {
   return { tone: 'teal', text: dispatcher ? 'מחכה לאיסוף בבורסה' : 'מחכה לך בבורסה' }
 }
 
-function JobCard({ j, dispatcher, onChange, onFinish }) {
+function JobCard({ j, dispatcher, readOnly, onChange, onFinish }) {
   const [closing, setClosing] = useState(false)
   const [cash, setCash] = useState(n0(j.cash_due) ? String(n0(j.cash_due)) : '')
   const [note, setNote] = useState('')
@@ -205,7 +205,11 @@ function JobCard({ j, dispatcher, onChange, onFinish }) {
         </div>
       )}
 
-      {needRunner ? (
+      {readOnly ? (
+        <p className="cp-wa">
+          <Icon name="send" /> {picked ? 'כשמסרת, לוחצים "מסרתי" בהודעה בוואטסאפ' : 'כשאספת, לוחצים "אספתי" בהודעה בוואטסאפ'}
+        </p>
+      ) : needRunner ? (
         <div className="cp-form">
           <b>{changing ? 'שליח אחר' : 'מי השליח?'}</b>
           <label htmlFor={`${cid}-rp`}>הטלפון של השליח</label>
@@ -261,7 +265,7 @@ function JobCard({ j, dispatcher, onChange, onFinish }) {
 }
 
 /* ---------- מזומן ---------- */
-export function Cash({ jobs, total, onHandOver }) {
+export function Cash({ jobs, total, onHandOver = null }) {
   const [asked, setAsked] = useState(false)
   const notHanded = jobs.filter((j) => !j.cash_handed_at)
   const handedTotal = jobs.filter((j) => j.cash_handed_at).reduce((a, j) => a + n0(j.cash_collected), 0)
@@ -271,8 +275,8 @@ export function Cash({ jobs, total, onHandOver }) {
       <section className="cp-hero" aria-label="מזומן שאצלך">
         <span>מזומן של אייס דיימונדס שאצלך</span>
         <b>{ils(total)}</b>
-        <small>{handedTotal > 0 ? `מתוכו ${ils(handedTotal)} דיווחת שהעברת, ואליאב עוד לא אישר שקיבל.` : total ? 'כשאתה מעביר את הכסף לאליאב, לוחצים כאן למטה.' : 'אין אצלך כסף שצריך להעביר.'}</small>
-        {notHanded.length > 0 &&
+        <small>{handedTotal > 0 ? `מתוכו ${ils(handedTotal)} דיווחת שהעברת, ואליאב עוד לא אישר שקיבל.` : !total ? 'אין אצלך כסף שצריך להעביר.' : onHandOver ? 'כשאתה מעביר את הכסף לאליאב, לוחצים כאן למטה.' : 'כשהכסף מגיע לאליאב, הוא מסמן את זה אצלו והסכום יורד מכאן.'}</small>
+        {onHandOver && notHanded.length > 0 &&
           (!asked ? (
             <button type="button" className="cp-hero-btn" onClick={() => setAsked(true)}>
               העברתי לאליאב {ils(toHand)}

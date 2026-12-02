@@ -1628,6 +1628,30 @@ button.cp-round {
   border-radius: 1rem;
   background: color-mix(in srgb, var(--teal) 9%, var(--card));
 }
+/* the courier collected a different amount than the deal said */
+.cm-off {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-bottom: 1.2rem;
+  padding: 0.85rem 1rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--orange) 12%, var(--card));
+  color: var(--ink);
+}
+.cm-off > svg {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  margin-top: 0.15rem;
+  color: var(--orange);
+}
+.cm-off-line {
+  display: block;
+}
+.cm-off-line + .cm-off-line {
+  margin-top: 0.3rem;
+}
 .cm-mlist .mlist-main span {
   white-space: normal;
   overflow: visible;

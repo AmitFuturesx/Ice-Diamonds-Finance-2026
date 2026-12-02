@@ -703,6 +703,13 @@ export const dbService = {
     return res?.couriers ? { ok: true, couriers: res.couriers } : { ok: false, error: res?.error || 'השמירה נכשלה' };
   },
 
+  /** Office: the courier's cash reached Eliav. Marks every delivered job of his with cash still out. */
+  async courierCashArrived(courierId: string): Promise<{ ok: boolean; count?: number; error?: string }> {
+    if (!isLiveSupabase) return { ok: true, count: 0 };
+    const res = await postApi('/api/courier?a=manual', { action: 'cash_arrived', courier_id: courierId });
+    return res?.ok ? { ok: true, count: res.count } : { ok: false, error: res?.error || 'השמירה נכשלה' };
+  },
+
   // Deliveries
   async getDeliveries(monthId: string): Promise<Delivery[]> {
     if (isLiveSupabase && supabaseClient) {
@@ -1124,7 +1131,7 @@ function demoCourierMonth(month?: { year?: number; month_number?: number }): Cou
     return {
       id: 100 + i, deal_id: 'demo', stage: 'delivered', stage_at: at(15), stuck_reason: null, courier_id: robi ? 'demo-robi' : 'demo-oren',
       courier_name: robi ? 'רובי' : 'אורן', courier_kind: robi ? 'dispatcher' : 'courier', price: prices[i] + ((i + m) % 3 === 0 ? 10 : 0), city: cities[i], address: `הרצל ${10 + i}, ${cities[i]}`,
-      customer_name: names[i], customer_phone: '050-0000000', note: '', cash_due: cash[i], cash_collected: cash[i] || null,
+      customer_name: names[i], customer_phone: '050-0000000', note: '', cash_due: cash[i], cash_collected: cash[i] ? (i === 13 ? cash[i] - 50 : cash[i]) : null, // one short count, to show the office alert
       cash_arrived_at: cash[i] && i < 9 ? at(18) : null, cash_handed_at: cash[i] && i < 12 ? at(17) : null,
       runner_name: robi ? runners[Math.floor(i / 3) % runners.length] : '', runner_phone: robi ? '052-0000000' : '',
       picked_at: at(12), delivered_at: at(14), created_at: at(11), date

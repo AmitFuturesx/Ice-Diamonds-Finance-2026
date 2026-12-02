@@ -1,8 +1,9 @@
 /* Oren's dashboard (his personal link). Built on the courier-desk structure, in Ice Diamonds' own navy and gold
    so it never looks like the office system:
-   עכשיו: what is open right now, with the אספתי / מסרתי buttons.
+   Amit: view only. Oren marks everything in WhatsApp; this page only shows.
+   עכשיו: what is open right now.
    החודש: one loud card "סגרת ב<month>", six months of activity, and the month as a diary by day.
-   מזומן: cash still with him and "העברתי לאליאב".
+   מזומן: cash still with him, until Eliav marks it arrived in the office.
    A navy glass bar at the bottom switches between them. */
 import { useEffect, useMemo, useState } from 'react'
 import Icon from '../orbit/Icon'
@@ -29,9 +30,9 @@ const sum = (jobs) => jobs.reduce((a, j) => a + n0(j.price), 0)
 export default function CourierDesk({ token, data }) {
   const [view, setView] = useState(data.active.length ? 'now' : 'month')
   const [active, setActive] = useState(data.active)
-  const [done, setDone] = useState([])
   const [months, setMonths] = useState({ [key(data.shownMonth.year, data.shownMonth.month_number)]: data.month })
   const [shown, setShown] = useState(data.shownMonth)
+  const [serverCash, setServerCash] = useState(data.cash || null) // live: cash he holds, from any month
 
   const load = (ym) => {
     const k = key(ym.year, ym.month_number)
@@ -44,47 +45,28 @@ export default function CourierDesk({ token, data }) {
     load(prev)
   }, [shown.year, shown.month_number]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const allMonthJobs = Object.values(months).flat()
-  const [serverCash, setServerCash] = useState(data.cash || null) // live: cash he holds, from any month
-  const [err, setErr] = useState('')
-  const cashJobs = [...done, ...(serverCash || allMonthJobs)].filter((j, i, arr) => n0(j.cash_collected) > 0 && !j.cash_arrived_at && arr.findIndex((x) => x.id === j.id) === i)
-  const cashTotal = cashJobs.reduce((a, j) => a + n0(j.cash_collected), 0)
-
-  // every tap goes to the server first; the screen changes only after it said yes
-  const ask = async (body) => {
-    setErr('')
-    const res = await dbService.courierPageAction(token, body)
-    if (!res.ok) setErr(res.error || 'לא נשמר, נסה שוב')
-    return res.ok
-  }
-  const reload = async () => {
-    if (data.demo) return
-    const fresh = await dbService.getCourierPage(token)
-    if (fresh) {
+  // view only: he answers in WhatsApp, so whenever he comes back to this page it shows the latest
+  useEffect(() => {
+    if (data.demo) return undefined
+    const refresh = async () => {
+      if (document.visibilityState !== 'visible') return
+      const fresh = await dbService.getCourierPage(token)
+      if (!fresh) return
       setActive(fresh.active)
       setServerCash(fresh.cash || null)
       setMonths((m) => ({ ...m, [key(fresh.shownMonth.year, fresh.shownMonth.month_number)]: fresh.month }))
     }
-  }
-  const update = async (id, patch) => {
-    if (patch.stage === 'picked' && !(await ask({ action: 'picked', job_id: id }))) return
-    setActive((js) => js.map((j) => (j.id === id ? { ...j, ...patch } : j)))
-    reload()
-  }
-  const finish = async (j, cash) => {
-    if (!(await ask({ action: 'delivered', job_id: j.id, cash }))) return
-    setActive((js) => js.filter((x) => x.id !== j.id))
-    setDone((d) => [{ ...j, stage: 'delivered', delivered_at: new Date().toISOString(), date: new Date().toLocaleDateString('sv-SE'), cash_collected: cash || null }, ...d])
-    reload()
-  }
-  const handOver = async () => {
-    if (!(await ask({ action: 'handover' }))) return
-    const at = new Date().toISOString()
-    const mark = (list) => list.map((j) => (n0(j.cash_collected) > 0 && !j.cash_arrived_at && !j.cash_handed_at ? { ...j, cash_handed_at: at } : j))
-    setDone(mark)
-    setMonths((m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, mark(v)])))
-    setServerCash((c) => (c ? mark(c) : c))
-  }
+    document.addEventListener('visibilitychange', refresh)
+    const every = setInterval(refresh, 60_000)
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      clearInterval(every)
+    }
+  }, [token, data.demo])
+
+  const allMonthJobs = Object.values(months).flat()
+  const cashJobs = (serverCash || allMonthJobs).filter((j, i, arr) => n0(j.cash_collected) > 0 && !j.cash_arrived_at && arr.findIndex((x) => x.id === j.id) === i)
+  const cashTotal = cashJobs.reduce((a, j) => a + n0(j.cash_collected), 0)
 
   const tabs = [
     { id: 'now', label: 'עכשיו', icon: 'truck', badge: active.length || null },
@@ -102,14 +84,9 @@ export default function CourierDesk({ token, data }) {
       </header>
 
       <div className="cd-body">
-        {err && (
-          <p className="cp-err cd-err" role="alert">
-            {err}
-          </p>
-        )}
-        {view === 'now' && <Today jobs={active} done={done} dispatcher={false} update={update} finish={finish} />}
+        {view === 'now' && <Today jobs={active} done={[]} dispatcher={false} readOnly />}
         {view === 'month' && <MonthView shown={shown} setShown={setShown} jobs={months[key(shown.year, shown.month_number)]} prevJobs={months[key(prev.year, prev.month_number)]} history={data.history} />}
-        {view === 'cash' && <Cash jobs={cashJobs} total={cashTotal} onHandOver={handOver} />}
+        {view === 'cash' && <Cash jobs={cashJobs} total={cashTotal} />}
       </div>
 
       <nav className="cd-bar" aria-label="הדשבורד שלי">
