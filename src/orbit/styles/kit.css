@@ -357,7 +357,9 @@
 }
 .segmented-pill {
   position: absolute;
-  inset-inline-start: 0;
+  /* physical left on purpose: placePill measures offsetLeft, which must not move when the width changes
+     (anchored to the right in RTL, a width transition shifted the pill off the selected tab) */
+  left: 0;
   top: 0.25rem;
   bottom: 0.25rem;
   border-radius: 0.75rem;
