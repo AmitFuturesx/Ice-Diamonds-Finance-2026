@@ -3,7 +3,7 @@
  * One question per screen: how much did each person cost this month, and why.
  * Every number comes from the staff app; the only thing edited here is "שולם / לא שולם".
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Icon from '../Icon'
 import { Avatar, Kpi, PageHead, StatusPill, nextStatus } from '../kit'
 import { ils } from '../lib'
@@ -13,6 +13,7 @@ import { Modal, MonthBar } from './common'
 import StaffMatch from './StaffMatch'
 
 const n = (v) => Number(v) || 0
+const AUTO_MS = 5 * 60_000 // auto-refresh on open if the last update is older than 5 minutes
 const hoursText = (h) => (Number.isInteger(h) ? String(h) : h.toFixed(1))
 const when = (iso) => {
   if (!iso) return ''
@@ -51,19 +52,33 @@ export default function PayrollFromApp(props) {
   const [sync, setSync] = useState({ last: null, lastOk: null })
   const [syncing, setSyncing] = useState(false)
 
-  const loadSync = () => dbService.getLastSync().then(setSync).catch(() => {})
-  useEffect(() => {
-    loadSync()
-  }, [])
+  const loadSync = () =>
+    dbService
+      .getLastSync()
+      .then((s) => (setSync(s), s))
+      .catch(() => ({ last: null, lastOk: null }))
 
-  const refresh = async () => {
+  // quiet = the automatic refresh on opening the screen: no toast, the status line tells the story
+  const refresh = async (quiet = false) => {
     setSyncing(true)
     const res = await dbService.runStaffSync()
     setSyncing(false)
-    notify?.(res.ok ? 'עודכן מאפליקציית העובדים' : `העדכון נכשל: ${res.error}`, { tone: res.ok ? 'success' : 'error', duration: 7000 })
+    if (!quiet) notify?.(res.ok ? 'עודכן מאפליקציית העובדים' : `העדכון נכשל: ${res.error}`, { tone: res.ok ? 'success' : 'error', duration: 7000 })
     onPayrollChanged?.()
     loadSync()
   }
+
+  // Opening the screen refreshes by itself when the last good update is older than AUTO_MS,
+  // so the numbers are current without pressing anything. Once per visit (the ref survives StrictMode).
+  const autoRan = useRef(false)
+  useEffect(() => {
+    loadSync().then((s) => {
+      if (autoRan.current) return
+      autoRan.current = true
+      const age = s.lastOk ? Date.now() - new Date(s.lastOk.ran_at).getTime() : Infinity
+      if (age > AUTO_MS) refresh(true)
+    })
+  }, [])
 
   const byEmp = {}
   employeeMonths.forEach((m) => (byEmp[m.employee_id] = m))
@@ -102,14 +117,16 @@ export default function PayrollFromApp(props) {
         }
       >
         <MonthBar months={months} value={activeMonthId} onChange={onChangeMonth} onAdd={onAddMonth} />
-        <button className="btn btn--primary" onClick={refresh} disabled={syncing}>
+        <button className="btn btn--primary" onClick={() => refresh()} disabled={syncing}>
           <Icon name="refresh" className={syncing ? 'ice-spin' : ''} /> {syncing ? 'מעדכן' : 'רענן מהאפליקציה'}
         </button>
       </PageHead>
 
       <div className={`pa-sync ${failed ? 'is-bad' : ''}`} role="status">
-        <Icon name={failed ? 'bell' : 'check'} />
-        {failed ? (
+        <Icon name={syncing ? 'refresh' : failed ? 'bell' : 'check'} className={syncing ? 'ice-spin' : ''} />
+        {syncing ? (
+          <span>מתעדכן מאפליקציית העובדים</span>
+        ) : failed ? (
           <span>
             העדכון האחרון נכשל ({when(sync.last.ran_at)}): {sync.last.message} המספרים כאן הם מהעדכון הקודם.
           </span>
