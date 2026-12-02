@@ -967,57 +967,6 @@ html {
 .ice-spin {
   animation: iceSpin 1s linear infinite;
 }
-.ice-sync-bar {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.6rem;
-  margin-bottom: 1.2rem;
-  padding: 0.8rem 1rem;
-  border-radius: 1rem;
-  background: color-mix(in srgb, var(--green) 9%, var(--card));
-  color: var(--ink);
-  font-size: 0.9rem;
-}
-.ice-sync-bar > .icon {
-  flex: none;
-  margin-top: 0.15rem;
-  color: var(--green);
-}
-.ice-sync-bar span {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-}
-.ice-sync-bar small {
-  color: var(--muted);
-  font-size: 0.8rem;
-}
-.ice-sync-bar.is-bad {
-  background: color-mix(in srgb, var(--red) 10%, var(--card));
-}
-.ice-sync-bar.is-bad > .icon {
-  color: var(--red);
-}
-.ice-app-num,
-.ice-amt {
-  display: inline-flex;
-  flex-direction: column;
-  gap: 0.05rem;
-  font-variant-numeric: tabular-nums;
-}
-.ice-app-num b {
-  font-weight: 600;
-}
-.ice-app-num small,
-.ice-amt small {
-  font-size: 0.75rem;
-  font-weight: 400;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.mlist-amt .ice-amt {
-  align-items: flex-end;
-}
 .ice-match-confirm {
   display: flex;
   flex-direction: column;
@@ -1031,4 +980,185 @@ html {
 .ice-match-save-err {
   color: var(--red);
   font-weight: 600;
+}
+
+/* ---------- עובדים ושכר synced from the staff app (PayrollFromApp.jsx) ---------- */
+.pa-sync {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: -0.4rem 0 1rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.pa-sync > .icon {
+  color: var(--green);
+  flex: none;
+}
+.pa-sync.is-bad {
+  padding: 0.7rem 1rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--red) 10%, var(--card));
+  color: var(--ink);
+}
+.pa-sync.is-bad > .icon {
+  color: var(--red);
+}
+.pa-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--teal-2);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pa-note .pa-link {
+  margin: 0;
+}
+.pa-link:hover {
+  text-decoration: underline;
+}
+.pa-note {
+  margin: 0 0 1rem;
+  padding: 0.7rem 1rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--orange) 12%, var(--card));
+  color: var(--ink);
+  font-size: 0.92rem;
+}
+.pa-kpis {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: 1.4rem;
+}
+.pa-empty {
+  margin: 0;
+  padding: 2.5rem 1rem;
+  text-align: center;
+  color: var(--muted);
+}
+.pa-row {
+  display: grid;
+  grid-template-columns: minmax(11rem, 1.3fr) minmax(8rem, 1fr) minmax(9rem, 1.2fr) minmax(6rem, 0.7fr) 8rem 7rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.9rem 0.4rem;
+  border-bottom: 1px solid var(--line);
+}
+.pa-head {
+  padding-block: 0 0.7rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.pa-row .person b {
+  font-size: 1rem;
+}
+.pa-row.is-zero {
+  opacity: 0.55;
+}
+.pa-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.pa-cell small {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.pa-cell small.pa-wait {
+  color: var(--orange);
+}
+.pa-dash {
+  color: var(--muted-2);
+  font-weight: 400;
+}
+.pa-total {
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.pa-sum {
+  border-bottom: 0;
+  font-weight: 700;
+}
+.pa-foot {
+  margin: 1rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+@media (max-width: 767px) {
+  .pa-sync {
+    flex-wrap: wrap;
+  }
+  .pa-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pa-kpis > :first-child {
+    grid-column: 1 / -1;
+  }
+  .pa-head {
+    display: none;
+  }
+  .pa-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'who total' 'hours hours' 'comm comm' 'fixed fixed' 'status status';
+    gap: 0.45rem;
+    padding: 1rem 0.2rem;
+  }
+  .pa-row .person {
+    grid-area: who;
+  }
+  .pa-row .pa-total {
+    grid-area: total;
+  }
+  .pa-row .pa-status {
+    grid-area: status;
+  }
+  .pa-cell:nth-child(2) {
+    grid-area: hours;
+  }
+  .pa-cell:nth-child(3) {
+    grid-area: comm;
+  }
+  .pa-cell:nth-child(4) {
+    grid-area: fixed;
+  }
+  .pa-cell {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.5rem;
+    font-size: 0.92rem;
+  }
+  .pa-cell::before {
+    content: attr(data-label) ':';
+    min-width: 4.5rem;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .pa-cell small {
+    flex-basis: 100%;
+    padding-inline-start: 5rem;
+  }
+  .pa-sum {
+    grid-template-areas: 'who total';
+  }
+  .pa-cell.is-none {
+    display: none;
+  }
+  .pa-sum > span:first-child {
+    grid-area: who;
+  }
+  .pa-sum > span:empty {
+    display: none;
+  }
 }
