@@ -1628,6 +1628,24 @@ button.cp-round {
   border-radius: 1rem;
   background: color-mix(in srgb, var(--teal) 9%, var(--card));
 }
+/* per-courier card: what he cost us next to the cash he collected for us */
+.cm-card-collected {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-top: 0.7rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid var(--line);
+}
+.cm-card-collected small {
+  color: var(--muted);
+  font-size: max(12px, 0.85rem);
+}
+.cm-card-collected b {
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
 /* the courier collected a different amount than the deal said */
 .cm-off {
   display: flex;

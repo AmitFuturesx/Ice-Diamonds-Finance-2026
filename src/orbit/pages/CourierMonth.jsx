@@ -32,9 +32,10 @@ export default function CourierMonth({ activeMonthId, monthYear, monthNumber, mo
     const by = {}
     for (const j of rows || []) {
       const k = j.courier_id || j.courier_name
-      by[k] ||= { id: k, name: j.courier_name, kind: j.courier_kind, jobs: [], pay: 0, cashOut: 0, handed: 0, off: [] }
+      by[k] ||= { id: k, name: j.courier_name, kind: j.courier_kind, jobs: [], pay: 0, cashMonth: 0, cashOut: 0, handed: 0, off: [] }
       by[k].jobs.push(j)
       by[k].pay += n0(j.price)
+      by[k].cashMonth += n0(j.cash_collected) // everything he collected from customers this month, arrived or not
       if (cashOff(j)) by[k].off.push(j)
       if (n0(j.cash_collected) > 0 && !j.cash_arrived_at) {
         by[k].cashOut += n0(j.cash_collected)
@@ -63,7 +64,7 @@ export default function CourierMonth({ activeMonthId, monthYear, monthNumber, mo
     downloadCsv(`משלוחים של ${cur.name} ${monthLabel || ''}.csv`, [
       ['תאריך', 'מס׳ משלוח', 'לקוח', 'עיר', 'מחיר', 'מזומן שגבה', 'נאסף', 'נמסר'],
       ...cur.jobs.map((j) => [fmtDate(j.date), j.id, j.customer_name, j.city, n0(j.price), n0(j.cash_collected), hhmm(j.picked_at), hhmm(j.delivered_at)]),
-      ['סה״כ', cur.jobs.length, '', '', cur.pay, '', '', '']
+      ['סה״כ', cur.jobs.length, '', '', cur.pay, cur.cashMonth, '', '']
     ])
     notify?.(`יוצאו ${cur.jobs.length} משלוחים של ${cur.name}`, { tone: 'success' })
   }
@@ -85,6 +86,10 @@ export default function CourierMonth({ activeMonthId, monthYear, monthNumber, mo
             <span className="cm-card-num">{ils(c.pay)}</span>
             <span className="cm-card-sub">
               {c.jobs.length} משלוחים החודש, לתשלום בלי מע״מ
+            </span>
+            <span className="cm-card-collected">
+              <small>אסף במזומן</small>
+              <b>{ils(c.cashMonth)}</b>
             </span>
             {c.cashOut > 0 && <span className="cm-card-cash">מזומן שעוד לא הגיע: {ils(c.cashOut)}</span>}
           </button>
@@ -175,7 +180,7 @@ export default function CourierMonth({ activeMonthId, monthYear, monthNumber, mo
               <span />
               <span />
               <span className="tbl-num">{ils(cur.pay)}</span>
-              <span />
+              <span className="tbl-num">{ils(cur.cashMonth)}</span>
               <span />
             </div>
           </div>
@@ -204,7 +209,9 @@ export default function CourierMonth({ activeMonthId, monthYear, monthNumber, mo
           <div className="mlist-top">
             <div className="mlist-main">
               <b>סה״כ לתשלום ל{cur.name}</b>
-              <span>{cur.jobs.length} משלוחים</span>
+              <span>
+                {cur.jobs.length} משלוחים, אסף במזומן {ils(cur.cashMonth)}
+              </span>
             </div>
             <b className="mlist-amt">{ils(cur.pay)}</b>
           </div>
