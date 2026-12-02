@@ -107,7 +107,10 @@ export default function App() {
   const [debts, setDebts] = useState<Debt[]>([]);
   const [incomeEntries, setIncomeEntries] = useState<IncomeEntry[]>([]);
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
-  const [employees, setEmployees] = useState<Employee[]>([]);
+  // allEmployees includes people hidden by the staff-app matching; everything else sees only visible ones
+  const [allEmployees, setEmployees] = useState<Employee[]>([]);
+  const employees = React.useMemo(() => allEmployees.filter((e) => !e.hidden), [allEmployees]);
+  const [payrollKey, setPayrollKey] = useState(0); // bump to reload payroll after a staff-app sync
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [employeeMonths, setEmployeeMonths] = useState<EmployeeMonth[]>([]);
   const [dailyOrders, setDailyOrders] = useState<DailyOrders[]>([]);
@@ -214,9 +217,13 @@ export default function App() {
   // Payroll loads separately so a payroll problem never blocks the finance data
   useEffect(() => {
     if (!currentUser) return;
-    dbService.getEmployees().then(setEmployees).catch((err) => console.error('Error loading employees', err));
     dbService.getSuppliers().then(setSuppliers).catch((err) => console.error('Error loading suppliers', err));
   }, [currentUser]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    dbService.getEmployees().then(setEmployees).catch((err) => console.error('Error loading employees', err));
+  }, [currentUser, payrollKey]);
 
   useEffect(() => {
     if (!currentUser || !activeMonthId) return;
@@ -228,7 +235,7 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, [currentUser, activeMonthId]);
+  }, [currentUser, activeMonthId, payrollKey]);
 
   // Daily orders load on their own too: a missing table never blocks the month
   useEffect(() => {
@@ -1020,7 +1027,9 @@ export default function App() {
                 {activePage === 'employees' && (
                   <OEmployees
                     employees={employees}
+                    allEmployees={allEmployees}
                     employeeMonths={employeeMonths}
+                    onPayrollChanged={() => setPayrollKey((k) => k + 1)}
                     {...pageMonth}
                     onSaveEmployee={handleSaveEmployee}
                     onDeleteEmployee={handleDeleteEmployee}

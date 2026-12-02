@@ -962,3 +962,73 @@ html {
     grid-template-areas: none;
   }
 }
+
+/* ---------- staff app sync on the employees page ---------- */
+.ice-spin {
+  animation: iceSpin 1s linear infinite;
+}
+.ice-sync-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-bottom: 1.2rem;
+  padding: 0.8rem 1rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--green) 9%, var(--card));
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+.ice-sync-bar > .icon {
+  flex: none;
+  margin-top: 0.15rem;
+  color: var(--green);
+}
+.ice-sync-bar span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.ice-sync-bar small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.ice-sync-bar.is-bad {
+  background: color-mix(in srgb, var(--red) 10%, var(--card));
+}
+.ice-sync-bar.is-bad > .icon {
+  color: var(--red);
+}
+.ice-app-num,
+.ice-amt {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  font-variant-numeric: tabular-nums;
+}
+.ice-app-num b {
+  font-weight: 600;
+}
+.ice-app-num small,
+.ice-amt small {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.mlist-amt .ice-amt {
+  align-items: flex-end;
+}
+.ice-match-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.6rem;
+  padding: 0.9rem 1.1rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--green) 9%, var(--card));
+  font-size: 0.9rem;
+}
+.ice-match-save-err {
+  color: var(--red);
+  font-weight: 600;
+}

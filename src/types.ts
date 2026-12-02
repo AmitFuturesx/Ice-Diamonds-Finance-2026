@@ -107,6 +107,8 @@ export interface Employee {
   vat_mode: VatMode;
   active: boolean;
   payment_day?: string; // salary day: "10" / "15" / "19" or "" (supabase/migrations/2026-11-13_payment_day.sql)
+  staff_id?: string | null; // linked person in the staff app; when set, pay comes only from the app
+  hidden?: boolean;         // not in the staff app: kept, but out of the screen and every total
 }
 
 // One person as the staff app (ice-staff-app) reports them; the staff app is the source of truth for pay
@@ -134,6 +136,27 @@ export interface EmployeeMonth {
   deals_amount: number;    // ₪ value PER DEAL (commission = deals_count × deals_amount × %)
   status: PaymentStatus;
   notes: string;
+  // Filled only by the staff-app sync (supabase/migrations/2026-12-02_staff_sync.sql)
+  hours_waiting?: number;        // hours not yet approved, not in pay
+  deals_paid_amount?: number;
+  deals_waiting_count?: number;
+  deals_waiting_amount?: number;
+  hours_pay?: number;
+  fixed_salary?: number;
+  commission_paid?: number;
+  commission_waiting?: number;   // customer has not paid yet, not in pay
+  synced_total?: number;         // pay.total from the staff app = what this person costs this month
+  synced_at?: string | null;
+}
+
+// One row per sync run (nightly or the refresh button)
+export interface SyncLogRow {
+  id: number;
+  ran_at: string;
+  source: string;
+  ok: boolean;
+  message: string;
+  details?: any;
 }
 
 // One file sent to morning (Green Invoice) as an expense draft — the ✓ / ✗ list on the invoices page

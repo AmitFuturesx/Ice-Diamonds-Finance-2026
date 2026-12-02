@@ -28,6 +28,21 @@ export function computePay(
   allEmployees: Employee[],
   monthsByEmployee: Record<string, EmployeeMonth | undefined>
 ): PayBreakdown {
+  // Linked to the staff app: its numbers are final. No VAT (payslip / exempt only), no manager %.
+  // Before the first sync of the month the person costs 0, never a guess from old settings.
+  if (emp.staff_id) {
+    const synced = Boolean(month?.synced_at);
+    const total = synced ? n(month?.synced_total) : 0;
+    return {
+      hourlyPay: synced ? n(month?.hours_pay) : 0,
+      fixedPay: synced ? n(month?.fixed_salary) : 0,
+      ownCommission: synced ? n(month?.commission_paid) : 0,
+      overridePay: 0,
+      subtotal: total,
+      vat: 0,
+      total
+    };
+  }
   const hourlyPay = n(emp.hourly_rate) * n(month?.hours);
   const fixedPay = n(emp.monthly_fee);
   // e.g. 3 deals × 1,500 ₪ × 5% = 225 ₪

@@ -1,7 +1,7 @@
 /*
  * התאמת עובדים: who in the staff app is who in the finance system.
- * PREVIEW ONLY: reads the staff app list through /api/staff-roster and the employees already
- * loaded in the app. Nothing here writes; the approve-and-save step comes later.
+ * Reads the staff app list through /api/staff-roster. Nothing is written until Amit presses
+ * the approve button and confirms; then /api/staff-link saves links, adds and hides in one step.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Icon from '../Icon'
@@ -33,9 +33,11 @@ const monthLabel = (m) => {
   return y && mo ? new Date(y, mo - 1, 1).toLocaleDateString('he-IL', { month: 'long', year: 'numeric' }) : ''
 }
 
-export default function StaffMatch({ employees = [], close }) {
+export default function StaffMatch({ employees = [], close, onSaved, notify }) {
   const [state, setState] = useState({ loading: true })
   const [pairs, setPairs] = useState({})
+  const [step, setStep] = useState('review') // review -> confirm -> saving
+  const [saveError, setSaveError] = useState('')
 
   const load = useCallback(async () => {
     setState({ loading: true })
@@ -51,7 +53,20 @@ export default function StaffMatch({ employees = [], close }) {
   const staff = state.data?.employees || []
   const hidden = useMemo(() => hiddenOf(pairs, employees), [pairs, employees])
   const count = (how) => staff.filter((s) => pairs[s.staff_id]?.how === how).length
-  const choose = (s, value) => setPairs((p) => ({ ...p, [s.staff_id]: value === NEW ? { empId: null, how: 'new' } : { empId: value, how: 'manual' } }))
+  const choose = (s, value) => setStep('review') || setPairs((p) => ({ ...p, [s.staff_id]: value === NEW ? { empId: null, how: 'new' } : { empId: value, how: 'manual' } }))
+  const save = async () => {
+    setStep('saving')
+    setSaveError('')
+    const body = Object.fromEntries(staff.map((s) => [s.staff_id, pairs[s.staff_id]?.empId || null]))
+    const res = await dbService.applyStaffLinks(body)
+    if (!res.ok) {
+      setSaveError(res.error || 'השמירה נכשלה, לא השתנה כלום')
+      return setStep('confirm')
+    }
+    notify?.(res.sync?.ok === false ? `ההתאמה נשמרה, אבל משיכת השכר נכשלה: ${res.sync.message}` : 'ההתאמה נשמרה והשכר עודכן מהאפליקציה', { tone: res.sync?.ok === false ? 'error' : 'success', duration: 9000 })
+    onSaved?.()
+    close()
+  }
   const optionsFor = (s) => {
     const takenByOthers = new Set(Object.entries(pairs).filter(([id, p]) => id !== s.staff_id && p.empId).map(([, p]) => p.empId))
     return [{ id: NEW, label: 'עובד חדש (יתווסף)' }, ...employees.filter((e) => !takenByOthers.has(e.id)).map((e) => ({ id: e.id, label: e.name }))]
@@ -65,7 +80,7 @@ export default function StaffMatch({ employees = [], close }) {
         </span>
         <div>
           <h3>התאמת עובדים לאפליקציה</h3>
-          <p>תצוגה בלבד. שום דבר לא נשמר עד שתאשר.</p>
+          <p>שום דבר לא נשמר עד שתאשר.</p>
         </div>
         <button type="button" className="icon-btn" onClick={close} aria-label="סגירה">
           <Icon name="x" />
@@ -164,10 +179,29 @@ export default function StaffMatch({ employees = [], close }) {
         </>
       )}
 
+      {state.data && step !== 'review' && (
+        <div className="ice-match-confirm" role="alert">
+          <b>לשמור את ההתאמה?</b>
+          <span>
+            {count('linked') + count('full') + count('manual') + count('guess')} יקושרו, {count('new')} יתווספו, {hidden.length} יוסתרו. אף אחד לא נמחק, והסטטוס "שולם" נשאר כמו שהוא.
+          </span>
+          {saveError && <span className="ice-match-save-err">{saveError}</span>}
+        </div>
+      )}
+
       <footer className="fm-actions">
-        <span className="ice-match-foot">כפתור האישור והשמירה יתווסף בשלב הבא.</span>
-        <button type="button" className="btn btn--ghost" onClick={close}>
-          סגירה
+        {state.data && staff.length > 0 && step === 'review' && (
+          <button type="button" className="btn btn--primary" onClick={() => setStep('confirm')}>
+            <Icon name="check" /> אישור ושמירה
+          </button>
+        )}
+        {step !== 'review' && (
+          <button type="button" className="btn btn--primary" onClick={save} disabled={step === 'saving'}>
+            <Icon name={step === 'saving' ? 'refresh' : 'check'} /> {step === 'saving' ? 'שומר' : 'כן, לשמור'}
+          </button>
+        )}
+        <button type="button" className="btn btn--ghost" onClick={step === 'confirm' ? () => setStep('review') : close} disabled={step === 'saving'}>
+          {step === 'confirm' ? 'חזרה' : 'סגירה'}
         </button>
       </footer>
     </div>

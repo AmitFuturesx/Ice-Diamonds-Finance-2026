@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import {
   StaffAppEmployee,
+  SyncLogRow,
   Month,
   FixedExpense, 
   VariableExpense, 
@@ -122,6 +123,20 @@ const saveToStorage = <T>(key: string, data: T[]) => {
   if (typeof window === 'undefined') return;
   localStorage.setItem(`icediamonds_${key}`, JSON.stringify(data));
 };
+
+// POST to one of our server functions with the signed-in session
+async function postApi(path: string, body: unknown): Promise<any> {
+  const { data } = await supabaseClient!.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) return { ok: false, error: 'צריך להתחבר מחדש למערכת' };
+  try {
+    const r = await fetch(path, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const res = await r.json().catch(() => null);
+    return res && typeof res.ok === 'boolean' ? res : { ok: false, error: `השרת לא הגיב כמו שצריך (${r.status})` };
+  } catch {
+    return { ok: false, error: 'אין חיבור לאינטרנט או שהשרת לא זמין' };
+  }
+}
 
 // Generic Client SDK wrap
 export interface MonthTotals {
@@ -854,6 +869,39 @@ export const dbService = {
     } catch {
       return { ok: false, error: 'אין חיבור לאינטרנט או שהשרת לא זמין' };
     }
+  },
+
+  /** Saves the approved matching table and pulls this month's pay (POST /api/staff-link). */
+  async applyStaffLinks(pairs: Record<string, string | null>): Promise<{ ok: boolean; error?: string; saved?: any; sync?: { ok: boolean; message: string } }> {
+    if (!(isLiveSupabase && supabaseClient)) {
+      await new Promise((r) => setTimeout(r, 700));
+      return { ok: false, error: 'מצב הדגמה: השמירה עובדת רק במערכת האמיתית' };
+    }
+    return postApi('/api/staff-link', { pairs });
+  },
+
+  /** "רענן מאפליקציית העובדים": the same pull the nightly job does (POST /api/staff-sync). */
+  async runStaffSync(): Promise<{ ok: boolean; error?: string; message?: string }> {
+    if (!(isLiveSupabase && supabaseClient)) {
+      await new Promise((r) => setTimeout(r, 700));
+      return { ok: true, message: 'מצב הדגמה: אין נתונים אמיתיים לעדכן' };
+    }
+    const res = await postApi('/api/staff-sync', {});
+    return res.ok === false && !res.message ? res : { ...res, error: res.ok ? undefined : res.message };
+  },
+
+  /** The latest sync run, and the latest successful one (for "עודכן לאחרונה"). Null when none yet. */
+  async getLastSync(): Promise<{ last: SyncLogRow | null; lastOk: SyncLogRow | null }> {
+    if (!(isLiveSupabase && supabaseClient)) return { last: null, lastOk: null };
+    const pick = async (okOnly: boolean) => {
+      let q = supabaseClient!.from('sync_log').select('*').order('ran_at', { ascending: false }).limit(1);
+      if (okOnly) q = q.eq('ok', true);
+      const { data, error } = await q;
+      if (error) return null; // table not created yet
+      return ((data as any[]) || [])[0] || null;
+    };
+    const [last, lastOk] = await Promise.all([pick(false), pick(true)]);
+    return { last, lastOk };
   },
 
   async sendInvoiceToMorning(file: File): Promise<{ ok: boolean; error?: string; key?: string | null }> {

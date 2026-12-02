@@ -1,11 +1,12 @@
 /* עובדים ושכר — payroll per department; monthly numbers are typed straight into the table. */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Icon from '../Icon'
 import { Avatar, CardHead, Chips, DonutMulti, Empty, Field, FormModal, HBars, Kpi, Menu, PageHead, Segmented, Select, StatusPill, nextStatus } from '../kit'
 import { ils, ilsK } from '../lib'
 import { computePay, VAT_RATE } from '../../lib/payroll'
 import { Modal, MonthBar } from './common'
 import StaffMatch from './StaffMatch'
+import { dbService } from '../../lib/supabase'
 
 const DEPTS = [
   { id: 'sales', label: 'אנשי מכירות', noun: 'נציג', hint: 'לדוג׳ נציג מכירות' },
@@ -17,10 +18,27 @@ const DEFAULT_VAT = { freelancer: 'plus_vat', sales: 'none', staff: 'none' }
 const empty = (department) => ({ name: '', department, role: '', hourly_rate: 0, monthly_fee: 0, commission_pct: 0, manager_id: null, override_pct: 0, vat_mode: DEFAULT_VAT[department], active: true })
 
 export default function Employees(props) {
-  const { employees = [], employeeMonths = [], activeMonthId, months = [], onChangeMonth, onAddMonth, onSaveEmployee, onDeleteEmployee, onSaveEmployeeMonth, notify } = props
+  const { employees = [], allEmployees = employees, employeeMonths = [], activeMonthId, months = [], onChangeMonth, onAddMonth, onSaveEmployee, onDeleteEmployee, onSaveEmployeeMonth, onPayrollChanged, notify } = props
   const [dept, setDept] = useState('sales')
   const [form, setForm] = useState(null)
   const [matching, setMatching] = useState(false)
+  const [sync, setSync] = useState({ last: null, lastOk: null })
+  const [syncing, setSyncing] = useState(false)
+  // once anyone is linked to the staff app, pay comes from there only (no manual numbers, no manual adds)
+  const linkedMode = employees.some((e) => e.staff_id)
+
+  const loadSync = () => dbService.getLastSync().then(setSync).catch(() => {})
+  useEffect(() => {
+    loadSync()
+  }, [])
+  const refresh = async () => {
+    setSyncing(true)
+    const res = await dbService.runStaffSync()
+    setSyncing(false)
+    notify?.(res.ok ? res.message || 'עודכן מאפליקציית העובדים' : `העדכון נכשל: ${res.error}`, { tone: res.ok ? 'success' : 'error', duration: 8000 })
+    onPayrollChanged?.()
+    loadSync()
+  }
 
   const byEmp = {}
   employeeMonths.forEach((m) => (byEmp[m.employee_id] = m))
@@ -34,6 +52,8 @@ export default function Employees(props) {
 
   const saveMonth = (emp, patch) => {
     const m = byEmp[emp.id]
+    // linked people: only the paid status and notes are ours; the numbers belong to the staff app
+    if (emp.staff_id) return onSaveEmployeeMonth({ employee_id: emp.id, month_id: activeMonthId, status: m?.status || 'לא שולם', notes: m?.notes || '', ...patch })
     return onSaveEmployeeMonth({ employee_id: emp.id, month_id: activeMonthId, hours: m?.hours || 0, deals_count: m?.deals_count || 0, deals_amount: m?.deals_amount || 0, status: m?.status || 'לא שולם', notes: m?.notes || '', ...patch })
   }
   const cycle = (r) => {
@@ -63,7 +83,23 @@ export default function Employees(props) {
       />
     )
   }
+  // read-only number for a linked person, with what is still waiting under it
+  const fromApp = (value, waiting, waitLabel) => (
+    <span className="ice-app-num">
+      <b>{value}</b>
+      {waiting > 0 && <small>+{waiting} {waitLabel}</small>}
+    </span>
+  )
   const breakdown = (r) => {
+    if (r.emp.staff_id) {
+      const m = r.month
+      if (!m?.synced_at) return 'עוד לא עודכן מהאפליקציה החודש'
+      const parts = []
+      if (r.pay.hourlyPay > 0) parts.push(`שעות ${ils(r.pay.hourlyPay)}`)
+      if (r.pay.fixedPay > 0) parts.push(`קבוע ${ils(r.pay.fixedPay)}`)
+      if (r.pay.ownCommission > 0) parts.push(`עמלה ${ils(r.pay.ownCommission)}`)
+      return parts.join(', ') || 'אין שכר החודש'
+    }
     const parts = []
     if (r.pay.fixedPay > 0) parts.push(`קבוע ${ils(r.pay.fixedPay)}`)
     if (r.emp.hourly_rate > 0) parts.push(`שעתי ${ils(r.pay.hourlyPay)}`)
@@ -71,11 +107,38 @@ export default function Employees(props) {
     if (r.emp.override_pct > 0) parts.push(`מהצוות ${r.emp.override_pct}% ${ils(r.pay.overridePay)}`)
     return parts.join(' · ') || '—'
   }
-  const menuFor = (r) => [
+  const menuFor = (r) => r.emp.staff_id ? menuLinked(r) : [
     { id: 'edit', label: 'עריכת הגדרות', icon: 'edit', onClick: () => setForm({ ...r.emp }) },
     ...(r.status !== 'שולם' ? [{ id: 'paid', label: 'סמן כשולם', icon: 'check', onClick: () => { saveMonth(r.emp, { status: 'שולם' }); notify?.(`סומן כשולם: ${r.emp.name}`, { tone: 'success', duration: 7000, action: { label: 'בטל', run: () => saveMonth(r.emp, { status: r.status }) } }) } }] : []),
     { id: 'del', label: 'מחיקה', icon: 'trash', danger: true, onClick: () => onDeleteEmployee(r.emp.id) }
   ]
+  const markPaid = (r) => {
+    saveMonth(r.emp, { status: 'שולם' })
+    notify?.(`סומן כשולם: ${r.emp.name}`, { tone: 'success', duration: 7000, action: { label: 'בטל', run: () => saveMonth(r.emp, { status: r.status }) } })
+  }
+  function menuLinked(r) {
+    return r.status !== 'שולם' ? [{ id: 'paid', label: 'סמן כשולם', icon: 'check', onClick: () => markPaid(r) }] : []
+  }
+  const menuCell = (r) => {
+    const items = menuFor(r)
+    return items.length ? <Menu items={items} /> : null
+  }
+  // cells 2-4 of a row: typed numbers, or the staff app's numbers (read only)
+  const numCells = (r) =>
+    r.emp.staff_id
+      ? [
+          fromApp(Number(r.month?.hours) || 0, Number(r.month?.hours_waiting) || 0, 'ממתינות'),
+          fromApp(Number(r.month?.deals_count) || 0, Number(r.month?.deals_waiting_count) || 0, 'ממתינות'),
+          fromApp(ils(Number(r.month?.deals_paid_amount) || 0), 0, '')
+        ]
+      : [numIn(r.emp, 'hours', 'שעות'), numIn(r.emp, 'deals_count', 'עסקאות'), numIn(r.emp, 'deals_amount', 'סכום לעסקה')]
+  const amountCell = (r) => (
+    <span className="ice-amt">
+      <b>{ils(r.pay.total)}</b>
+      {r.emp.staff_id && Number(r.month?.commission_waiting) > 0 && <small>עוד {ils(Number(r.month.commission_waiting), 2)} ממתינים</small>}
+    </span>
+  )
+  const when = (iso) => (iso ? new Date(iso).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jerusalem' }) : '')
   const cols = isFree ? 'minmax(11rem, 1.5fr) minmax(12rem, 2fr) 8rem 8.5rem 2rem' : 'minmax(11rem, 1.5fr) 5.5rem 5rem 7rem minmax(10rem, 1.6fr) 7.5rem 7.5rem 2rem'
 
   return (
@@ -92,10 +155,37 @@ export default function Employees(props) {
         <button className="btn btn--ghost" onClick={() => setMatching(true)}>
           <Icon name="link" /> התאמה לאפליקציה
         </button>
-        <button className="btn btn--primary" onClick={() => setForm(empty(dept))}>
-          <Icon name="userPlus" /> הוספת {D.noun}
-        </button>
+        {linkedMode ? (
+          <button className="btn btn--primary" onClick={refresh} disabled={syncing}>
+            <Icon name="refresh" className={syncing ? 'ice-spin' : ''} /> {syncing ? 'מעדכן' : 'רענן מאפליקציית העובדים'}
+          </button>
+        ) : (
+          <button className="btn btn--primary" onClick={() => setForm(empty(dept))}>
+            <Icon name="userPlus" /> הוספת {D.noun}
+          </button>
+        )}
       </PageHead>
+
+      {(linkedMode || sync.last) && (
+        <div className={`ice-sync-bar ${sync.last && !sync.last.ok ? 'is-bad' : ''}`} role="status">
+          <Icon name={sync.last && !sync.last.ok ? 'bell' : 'check'} />
+          {sync.last && !sync.last.ok ? (
+            <span>
+              <b>העדכון האחרון נכשל, {when(sync.last.ran_at)}.</b> {sync.last.message} הנתונים הקודמים נשארו כמו שהם.
+              {sync.lastOk && <small>העדכון המוצלח האחרון: {when(sync.lastOk.ran_at)}</small>}
+            </span>
+          ) : sync.lastOk ? (
+            <span>
+              <b>עודכן מאפליקציית העובדים: {when(sync.lastOk.ran_at)}</b>
+              <small>{sync.lastOk.message}</small>
+            </span>
+          ) : (
+            <span>
+              <b>עוד לא היה עדכון מהאפליקציה.</b> העדכון האוטומטי רץ כל לילה, ואפשר גם ללחוץ "רענן".
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="grid-kpi">
         <Kpi icon="users" label="סה״כ שכר החודש" value={owed} d={0} foot={`${employees.length} אנשים`} />
@@ -124,7 +214,7 @@ export default function Employees(props) {
               <span>שם</span>
               {!isFree && <span>שעות</span>}
               {!isFree && <span>עסקאות</span>}
-              {!isFree && <span>₪ לעסקה</span>}
+              {!isFree && <span>{linkedMode ? 'סכום ששולם' : '₪ לעסקה'}</span>}
               <span>פירוט</span>
               <span>לתשלום</span>
               <span>סטטוס</span>
@@ -145,23 +235,19 @@ export default function Employees(props) {
                         </span>
                       </span>
                     </span>
-                    {!isFree && <span>{numIn(r.emp, 'hours', 'שעות')}</span>}
-                    {!isFree && <span>{numIn(r.emp, 'deals_count', 'עסקאות')}</span>}
-                    {!isFree && <span>{numIn(r.emp, 'deals_amount', 'סכום לעסקה')}</span>}
+                    {!isFree && numCells(r).map((c, k) => <span key={k}>{c}</span>)}
                     <span className="tbl-muted ice-breakdown">
                       {breakdown(r)}
                       <small>
-                        {VAT_LABEL[r.emp.vat_mode]}
+                        {r.emp.staff_id ? 'מאפליקציית העובדים' : VAT_LABEL[r.emp.vat_mode]}
                         {r.pay.vat > 0 ? ` · +${ils(r.pay.vat)}` : ''}
                       </small>
                     </span>
-                    <span className="tbl-num">{ils(r.pay.total)}</span>
+                    <span className="tbl-num">{amountCell(r)}</span>
                     <span>
                       <StatusPill status={r.status} onClick={() => cycle(r)} />
                     </span>
-                    <span className="tbl-end">
-                      <Menu items={menuFor(r)} />
-                    </span>
+                    <span className="tbl-end">{menuCell(r)}</span>
                   </div>
                 )
               })}
@@ -178,14 +264,16 @@ export default function Employees(props) {
                   <b>{r.emp.name}</b>
                   <span>{breakdown(r)}</span>
                 </div>
-                <b className="mlist-amt">{ils(r.pay.total)}</b>
-                <Menu items={menuFor(r)} />
+                <b className="mlist-amt">{amountCell(r)}</b>
+                {menuCell(r)}
               </div>
               {!isFree && (
                 <div className="ice-mnums">
-                  <label>שעות {numIn(r.emp, 'hours', 'שעות')}</label>
-                  <label>עסקאות {numIn(r.emp, 'deals_count', 'עסקאות')}</label>
-                  <label>₪ לעסקה {numIn(r.emp, 'deals_amount', 'סכום לעסקה')}</label>
+                  {numCells(r).map((c, k) => (
+                    <label key={k}>
+                      {r.emp.staff_id ? ['שעות', 'עסקאות', 'סכום ששולם'][k] : ['שעות', 'עסקאות', '₪ לעסקה'][k]} {c}
+                    </label>
+                  ))}
                 </div>
               )}
               <div className="mlist-pills">
@@ -195,14 +283,22 @@ export default function Employees(props) {
           ))}
         </ul>
 
-        {deptRows.length === 0 && (
-          <Empty icon="users" title={`עוד אין ${D.label}`} text="מוסיפים איש צוות, וכל חודש ממלאים לו שעות ועסקאות.">
-            <button className="btn btn--primary btn--sm" onClick={() => setForm(empty(dept))}>
-              <Icon name="userPlus" /> הוספת {D.noun}
-            </button>
-          </Empty>
+        {deptRows.length === 0 &&
+          (linkedMode ? (
+            <Empty icon="users" title={`אין ${D.label}`} text="העובדים מגיעים מאפליקציית העובדים. מי שלא שם לא מופיע כאן." />
+          ) : (
+            <Empty icon="users" title={`עוד אין ${D.label}`} text="מוסיפים איש צוות, וכל חודש ממלאים לו שעות ועסקאות.">
+              <button className="btn btn--primary btn--sm" onClick={() => setForm(empty(dept))}>
+                <Icon name="userPlus" /> הוספת {D.noun}
+              </button>
+            </Empty>
+          ))}
+        {linkedMode && deptRows.length > 0 && (
+          <p className="ob-hint ice-hint-top">
+            השעות, העסקאות והשכר מגיעים מאפליקציית העובדים ומתעדכנים כל לילה. אי אפשר לשנות אותם כאן. הסטטוס "שולם" נשאר שלך.
+          </p>
         )}
-        {!isFree && deptRows.length > 0 && (
+        {!linkedMode && !isFree && deptRows.length > 0 && (
           <p className="ob-hint ice-hint-top">
             ממלאים שעות, כמות עסקאות וסכום לכל עסקה — זה נשמר לבד כשיוצאים מהשדה. עמלה = עסקאות × סכום לעסקה × אחוז העמלה.
           </p>
@@ -236,7 +332,17 @@ export default function Employees(props) {
 
       {matching && (
         <Modal label="התאמת עובדים לאפליקציה" className="ice-match-modal" onClose={() => setMatching(false)}>
-          {(close) => <StaffMatch employees={employees} close={close} />}
+          {(close) => (
+            <StaffMatch
+              employees={allEmployees}
+              close={close}
+              notify={notify}
+              onSaved={() => {
+                onPayrollChanged?.()
+                loadSync()
+              }}
+            />
+          )}
         </Modal>
       )}
 
