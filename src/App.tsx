@@ -15,7 +15,7 @@ import {
 } from './types';
 import { dbService, isLiveSupabase } from './lib/supabase';
 import { exportMonthToExcel } from './lib/exportMonth';
-import { computePay, VAT_RATE } from './lib/payroll';
+import { computePay, deliveryGross } from './lib/payroll';
 import { isPurchase } from './orbit/payments';
 import LoginView from './components/LoginView';
 import BrandLogo from './components/BrandLogo';
@@ -703,7 +703,7 @@ export default function App() {
     ...employees
       .filter((e) => e.active !== false)
       .map((e) => ({ amount: computePay(e, empMonthMap[e.id], employees, empMonthMap).total, paid: empMonthMap[e.id]?.status === 'שולם' })),
-    ...deliveries.map((d) => ({ amount: (Number(d.price) || 0) * (1 + VAT_RATE), paid: d.status === 'שולם' }))
+    ...deliveries.map((d) => ({ amount: deliveryGross(d), paid: d.status === 'שולם' }))
   ];
   const owedAll = owedRows.reduce((a, r) => a + r.amount, 0);
   const paidAll = owedRows.filter((r) => r.paid).reduce((a, r) => a + r.amount, 0);

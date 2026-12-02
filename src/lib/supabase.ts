@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { deliveryGross } from './payroll';
 import {
   StaffAppEmployee,
   SyncLogRow,
@@ -8,6 +9,7 @@ import {
   Debt, 
   IncomeEntry, 
   Delivery, 
+  CourierJob,
   PaymentStatus,
   IncomeSource,
   Employee,
@@ -132,7 +134,7 @@ async function postApi(path: string, body: unknown): Promise<any> {
   try {
     const r = await fetch(path, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const res = await r.json().catch(() => null);
-    return res && typeof res.ok === 'boolean' ? res : { ok: false, error: `השרת לא הגיב כמו שצריך (${r.status})` };
+    return res && (typeof res.ok === 'boolean' || Array.isArray(res.couriers)) ? res : { ok: false, error: `השרת לא הגיב כמו שצריך (${r.status})` };
   } catch {
     return { ok: false, error: 'אין חיבור לאינטרנט או שהשרת לא זמין' };
   }
@@ -145,8 +147,41 @@ export interface MonthTotals {
   variable: number;
   debts: number;
   deliveries: number; // net price sum (before VAT)
+  deliveriesGross: number; // with each delivery's own VAT (couriers 0, manual 18%)
   staff: EmployeeMonth[]; // that month's payroll rows
 }
+
+export interface CourierPageData {
+  demo: boolean;
+  courier: { name: string; kind: 'courier' | 'dispatcher' };
+  active: CourierJob[]; // not delivered yet
+  month: CourierJob[]; // delivered in the month shown
+  monthLabel: string;
+  shownMonth: { year: number; month_number: number }; // the month opened first
+  history: CourierMonthSum[]; // last six months, oldest first, for the activity bars
+}
+export interface CourierMonthSum {
+  year: number;
+  month_number: number;
+  label: string;
+  count: number;
+  total: number;
+}
+const heMonth = (year: number, month_number: number) => new Date(year, month_number - 1, 15).toLocaleDateString('he-IL', { month: 'long', year: 'numeric' });
+
+export interface CourierRow {
+  id: string;
+  name: string;
+  phone: string;
+  kind: 'courier' | 'dispatcher';
+  priority: number;
+  active: boolean;
+  link: string | null; // the personal page, couriers only
+}
+const demoCouriers: CourierRow[] = [
+  { id: 'demo-oren', name: 'אורן', phone: '0500000000', kind: 'courier', priority: 1, active: true, link: typeof location !== 'undefined' ? `${location.origin}/c/demo` : null },
+  { id: 'demo-robi', name: 'רובי', phone: '0500000000', kind: 'dispatcher', priority: 2, active: true, link: null }
+];
 
 export const dbService = {
   // Authentication
@@ -229,11 +264,17 @@ export const dbService = {
    */
   async getMonthTotals(monthIds: string[]): Promise<Record<string, MonthTotals>> {
     const out: Record<string, MonthTotals> = {};
-    monthIds.forEach((id) => (out[id] = { income: 0, fixed: 0, variable: 0, debts: 0, deliveries: 0, staff: [] }));
+    monthIds.forEach((id) => (out[id] = { income: 0, fixed: 0, variable: 0, debts: 0, deliveries: 0, deliveriesGross: 0, staff: [] }));
     if (!monthIds.length) return out;
     const add = (rows: any[], key: 'income' | 'fixed' | 'variable' | 'debts' | 'deliveries', field: string) =>
       rows.forEach((r) => {
         if (out[r.month_id]) out[r.month_id][key] += Number(r[field]) || 0;
+      });
+    const addDeliveries = (rows: any[]) =>
+      rows.forEach((r) => {
+        if (!out[r.month_id]) return;
+        out[r.month_id].deliveries += Number(r.price) || 0;
+        out[r.month_id].deliveriesGross += deliveryGross(r);
       });
     const addStaff = (rows: any[]) =>
       rows.forEach((r) => {
@@ -246,7 +287,8 @@ export const dbService = {
         q('fixed_expenses', 'month_id,amount'),
         q('variable_expenses', 'month_id,amount'),
         q('debts', 'month_id,monthly_payment'),
-        q('deliveries', 'month_id,price'),
+        // vat_rate exists once 2026-12-02_courier_system.sql ran; before that, price alone (18% assumed)
+        q('deliveries', 'month_id,price,vat_rate').then((r) => (r.error ? q('deliveries', 'month_id,price') : r)),
         q('employee_months', '*')
       ]);
       for (const r of [inc, fx, vr, db]) if (r.error) throw r.error;
@@ -255,14 +297,14 @@ export const dbService = {
       add((vr.data as any[]) || [], 'variable', 'amount');
       add((db.data as any[]) || [], 'debts', 'monthly_payment');
       // optional extras: a failure here only leaves them out of the history
-      if (!dl.error) add((dl.data as any[]) || [], 'deliveries', 'price');
+      if (!dl.error) addDeliveries((dl.data as any[]) || []);
       if (!st.error) addStaff((st.data as any[]) || []);
     } else {
       add(getFromStorage<any>('income'), 'income', 'amount');
       add(getFromStorage<any>('fixed_expenses'), 'fixed', 'amount');
       add(getFromStorage<any>('variable_expenses'), 'variable', 'amount');
       add(getFromStorage<any>('debts'), 'debts', 'monthly_payment');
-      add(getFromStorage<any>('deliveries'), 'deliveries', 'price');
+      addDeliveries(getFromStorage<any>('deliveries'));
       addStaff(getFromStorage<any>('employee_months'));
     }
     return out;
@@ -536,6 +578,129 @@ export const dbService = {
       incomes = incomes.filter(i => i.id !== id);
       saveToStorage('income', incomes);
     }
+  },
+
+  // Private couriers: deliveries that are not finished yet (any month), newest first.
+  // Before 2026-12-02_courier_system.sql runs the table does not exist: that reads as "none yet".
+  async getOpenCourierJobs(): Promise<CourierJob[]> {
+    if (isLiveSupabase && supabaseClient) {
+      const { data, error } = await supabaseClient
+        .from('courier_jobs')
+        .select('id,deal_id,stage,stage_at,stuck_reason,courier_id,price,city,address,customer_name,customer_phone,note,cash_due,cash_collected,runner_name,runner_phone,created_at,couriers(name,kind)')
+        .not('stage', 'in', '(delivered,cancelled)')
+        .order('id', { ascending: false });
+      if (error) return [];
+      return ((data as any[]) || []).map(({ couriers, ...j }) => ({ ...j, courier_name: couriers?.name || '', courier_kind: couriers?.kind || 'courier' }));
+    }
+    return demoCourierJobs();
+  },
+
+  // Private couriers: every delivery a courier finished in one month (by the month it was recorded in), oldest first.
+  async getCourierMonth(monthId: string, month?: { year?: number; month_number?: number }): Promise<CourierJob[]> {
+    if (isLiveSupabase && supabaseClient) {
+      const { data, error } = await supabaseClient
+        .from('courier_jobs')
+        .select('id,deal_id,stage,stage_at,stuck_reason,courier_id,price,city,address,customer_name,customer_phone,note,cash_due,cash_collected,cash_handed_at,cash_arrived_at,runner_name,runner_phone,picked_at,delivered_at,created_at,couriers(name,kind),deliveries!inner(month_id,date)')
+        .eq('stage', 'delivered')
+        .eq('deliveries.month_id', monthId)
+        .order('delivered_at', { ascending: true });
+      if (error) return [];
+      return ((data as any[]) || []).map(({ couriers, deliveries, ...j }) => ({ ...j, courier_name: couriers?.name || '', courier_kind: couriers?.kind || 'courier', date: deliveries?.date || '' }));
+    }
+    return demoCourierMonth(month);
+  },
+
+  // Oren's personal page (/c/<token>). Live links are served by the courier service (not built yet),
+  // so a live build answers "link not active" for every token; the local demo shows sample data for /c/demo.
+  async getCourierPage(token: string): Promise<null | CourierPageData> {
+    if (isLiveSupabase) {
+      try {
+        const r = await fetch(`/api/courier?a=page&t=${encodeURIComponent(token)}`, { cache: 'no-store' });
+        return r.ok ? await r.json() : null;
+      } catch {
+        return null;
+      }
+    }
+    if (token !== 'demo' && token !== 'demo-robi') return null;
+    const robi = token === 'demo-robi';
+    const now = new Date();
+    const last = new Date(now.getFullYear(), now.getMonth() - 1, 15); // the demo shows last month in full
+    const label = last.toLocaleDateString('he-IL', { month: 'long', year: 'numeric' });
+    const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    const name = robi ? 'רובי' : 'אורן';
+    const base = { deal_id: 'demo', courier_id: robi ? 'demo-robi' : 'demo-oren', courier_name: name, stuck_reason: null, cash_collected: null, created_at: ago(90), runner_name: '', runner_phone: '' };
+    const active: CourierJob[] = robi
+      ? [
+          { ...base, id: 16, stage: 'assigned', stage_at: ago(6), price: 90, city: 'בת ים', address: 'בלפור 30 דירה 9 קומה 4, בת ים', customer_name: 'אורית נחום', customer_phone: '050-0000000', note: '', cash_due: 1200 },
+          { ...base, id: 11, stage: 'assigned', stage_at: ago(25), price: 80, city: 'הרצליה', address: 'סוקולוב 8, הרצליה', customer_name: 'גיל שמש', customer_phone: '050-0000000', note: 'להשאיר אצל השומר בלובי', cash_due: 0, runner_name: 'שלומי', runner_phone: '052-0000000' },
+          { ...base, id: 9, stage: 'picked', stage_at: ago(40), price: 100, city: 'רעננה', address: 'אחוזה 120, רעננה', customer_name: 'הדר פז', customer_phone: '050-0000000', note: '', cash_due: 2800, runner_name: 'אבי', runner_phone: '054-0000000' }
+        ]
+      : [
+          { ...base, id: 13, stage: 'assigned', stage_at: ago(20), price: 70, city: 'גבעתיים', address: 'כצנלסון 42 דירה 6 קומה 3, גבעתיים', customer_name: 'משה לוי', customer_phone: '050-0000000', note: 'להתקשר כשמגיעים, אין אינטרקום', cash_due: 0 },
+          { ...base, id: 12, stage: 'picked', stage_at: ago(48), price: 90, city: 'ראשון לציון', address: 'רוטשילד 15, ראשון לציון', customer_name: 'רותם אברהם', customer_phone: '050-0000000', note: '', cash_due: 2350 }
+        ];
+    const shownMonth = { year: last.getFullYear(), month_number: last.getMonth() + 1 };
+    const month = demoCourierMonth(shownMonth).filter((j) => j.courier_name === name);
+    const history: CourierMonthSum[] = [];
+    for (let k = 5; k >= 0; k--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - k, 15);
+      const ym = { year: d.getFullYear(), month_number: d.getMonth() + 1 };
+      const jobs = demoCourierMonth(ym).filter((j) => j.courier_name === name);
+      history.push({ ...ym, label: heMonth(ym.year, ym.month_number), count: jobs.length, total: jobs.reduce((a, j) => a + (Number(j.price) || 0), 0) });
+    }
+    return { demo: true, courier: { name, kind: robi ? 'dispatcher' : 'courier' }, active, month, monthLabel: label, shownMonth, history };
+  },
+
+  async getCourierPageMonth(token: string, year: number, month_number: number): Promise<CourierJob[]> {
+    if (isLiveSupabase) {
+      try {
+        const r = await fetch(`/api/courier?a=page&t=${encodeURIComponent(token)}&m=${year}-${String(month_number).padStart(2, '0')}`, { cache: 'no-store' });
+        return r.ok ? (await r.json()).month || [] : [];
+      } catch {
+        return [];
+      }
+    }
+    if (token !== 'demo' && token !== 'demo-robi') return [];
+    const name = token === 'demo-robi' ? 'רובי' : 'אורן';
+    return demoCourierMonth({ year, month_number }).filter((j) => j.courier_name === name);
+  },
+
+  /** The courier's own buttons on his page: picked / delivered (with cash) / handover. Demo: nothing is saved. */
+  async courierPageAction(token: string, body: { action: 'picked' | 'delivered' | 'handover'; job_id?: number; cash?: number }): Promise<{ ok: boolean; error?: string; demo?: boolean }> {
+    if (!isLiveSupabase) return { ok: true, demo: true };
+    try {
+      const r = await fetch(`/api/courier?a=page&t=${encodeURIComponent(token)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const res = await r.json().catch(() => null);
+      return res && typeof res.ok === 'boolean' ? res : { ok: false, error: 'השרת לא הגיב כמו שצריך' };
+    } catch {
+      return { ok: false, error: 'אין חיבור לאינטרנט' };
+    }
+  },
+
+  /** Office: the couriers list with each one's personal link (members only). */
+  async getCouriers(): Promise<{ ok: boolean; couriers: CourierRow[]; error?: string }> {
+    if (!isLiveSupabase) return { ok: true, couriers: [...demoCouriers] };
+    const { data } = await supabaseClient!.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return { ok: false, couriers: [], error: 'צריך להתחבר מחדש למערכת' };
+    try {
+      const r = await fetch('/api/courier?a=couriers', { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+      const res = await r.json().catch(() => null);
+      return r.ok && res?.couriers ? { ok: true, couriers: res.couriers } : { ok: false, couriers: [], error: res?.error || 'לא הצלחתי לטעון את השליחים' };
+    } catch {
+      return { ok: false, couriers: [], error: 'אין חיבור לאינטרנט' };
+    }
+  },
+
+  /** Office: add a courier, a new personal link (the old one stops), pause / resume. */
+  async saveCourier(body: { op: 'add'; name: string; phone: string; kind: 'courier' | 'dispatcher' } | { op: 'link'; id: string } | { op: 'active'; id: string; active: boolean }): Promise<{ ok: boolean; couriers?: CourierRow[]; error?: string }> {
+    if (!isLiveSupabase) {
+      if (body.op === 'add') demoCouriers.push({ id: `demo-${Date.now()}`, name: body.name, phone: body.phone.replace(/\D/g, ''), kind: body.kind, priority: 3, active: true, link: body.kind === 'courier' ? `${location.origin}/c/demo` : null });
+      if (body.op === 'active') demoCouriers.forEach((c) => { if (c.id === body.id) c.active = body.active; });
+      return { ok: true, couriers: [...demoCouriers] };
+    }
+    const res = await postApi('/api/courier?a=couriers', body);
+    return res?.couriers ? { ok: true, couriers: res.couriers } : { ok: false, error: res?.error || 'השמירה נכשלה' };
   },
 
   // Deliveries
@@ -924,3 +1089,45 @@ export const dbService = {
     }
   }
 };
+
+// Local demo only: a few private-courier deliveries in every stage, so the "פעילים" tab can be seen without live data
+function demoCourierJobs(): CourierJob[] {
+  const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+  const base = { deal_id: 'demo', courier_id: 'demo-oren', address: '', customer_phone: '050-0000000', note: '', cash_collected: null, stuck_reason: null } as const;
+  return [
+    { ...base, id: 15, stage: 'offer', stage_at: ago(12), courier_name: 'אורן', price: null, city: 'חולון', customer_name: 'ישראל ישראלי', cash_due: 1499, created_at: ago(12) },
+    { ...base, id: 14, stage: 'approval', stage_at: ago(34), courier_name: 'אורן', price: 80, city: 'פתח תקווה', customer_name: 'דנה כהן', cash_due: 0, created_at: ago(70), stuck_reason: 'אליאב עוד לא אישר את המחיר, כבר 34 דקות' },
+    { ...base, id: 13, stage: 'assigned', stage_at: ago(25), courier_name: 'אורן', price: 70, city: 'גבעתיים', customer_name: 'משה לוי', cash_due: 0, created_at: ago(95) },
+    { ...base, id: 12, stage: 'picked', stage_at: ago(48), courier_name: 'אורן', price: 90, city: 'ראשון לציון', customer_name: 'רותם אברהם', cash_due: 2350, created_at: ago(180) },
+    { ...base, id: 16, stage: 'assigned', stage_at: ago(6), courier_id: 'demo-robi', courier_name: 'רובי', courier_kind: 'dispatcher', price: 90, city: 'בת ים', customer_name: 'אורית נחום', cash_due: 1200, created_at: ago(30) },
+    { ...base, id: 11, stage: 'assigned', stage_at: ago(25), courier_id: 'demo-robi', courier_name: 'רובי', courier_kind: 'dispatcher', runner_name: 'שלומי', price: 80, city: 'הרצליה', customer_name: 'גיל שמש', cash_due: 0, created_at: ago(60) }
+  ];
+}
+
+// Local demo only: a month of finished deliveries for Oren and Robi
+function demoCourierMonth(month?: { year?: number; month_number?: number }): CourierJob[] {
+  const y = month?.year || 2026;
+  const m = month?.month_number || 12;
+  const cities = ['חולון', 'גבעתיים', 'פתח תקווה', 'תל אביב', 'ראשון לציון', 'בני ברק', 'הרצליה', 'רמת השרון', 'בת ים', 'חולון', 'תל אביב', 'גבעת שמואל', 'רעננה', 'אור יהודה'];
+  const names = ['ישראל ישראלי', 'דנה כהן', 'משה לוי', 'רותם אברהם', 'נועה פרץ', 'אבי מזרחי', 'שירן ביטון', 'יוסי אוחיון', 'מאיה דהן', 'אורי פרידמן', 'טל גבאי', 'ליאת חדד', 'רון שושן', 'עדי אזולאי'];
+  const prices = [70, 80, 70, 90, 100, 80, 120, 110, 70, 70, 80, 90, 130, 80];
+  const cash = [1499, 0, 0, 2350, 0, 0, 1890, 0, 0, 990, 0, 0, 0, 3200];
+  const days = [2, 3, 3, 5, 8, 9, 11, 12, 15, 16, 18, 22, 23, 25];
+  const now = new Date();
+  const ym = y * 12 + m, nowYm = now.getFullYear() * 12 + now.getMonth() + 1;
+  if (ym > nowYm) return [];
+  return days.map((d, i) => ({ d, i })).filter(({ d, i }) => (ym < nowYm || d <= now.getDate()) && (i + m) % 4 !== 1).map(({ d, i }) => {
+    const robi = i % 3 === 2;
+    const runners = ['שלומי', 'אבי', 'מוטי', 'שלומי', 'אבי'];
+    const date = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const at = (h: number) => new Date(`${date}T${String(h).padStart(2, '0')}:${String((i * 7) % 60).padStart(2, '0')}:00`).toISOString();
+    return {
+      id: 100 + i, deal_id: 'demo', stage: 'delivered', stage_at: at(15), stuck_reason: null, courier_id: robi ? 'demo-robi' : 'demo-oren',
+      courier_name: robi ? 'רובי' : 'אורן', courier_kind: robi ? 'dispatcher' : 'courier', price: prices[i] + ((i + m) % 3 === 0 ? 10 : 0), city: cities[i], address: `הרצל ${10 + i}, ${cities[i]}`,
+      customer_name: names[i], customer_phone: '050-0000000', note: '', cash_due: cash[i], cash_collected: cash[i] || null,
+      cash_arrived_at: cash[i] && i < 9 ? at(18) : null, cash_handed_at: cash[i] && i < 12 ? at(17) : null,
+      runner_name: robi ? runners[Math.floor(i / 3) % runners.length] : '', runner_phone: robi ? '052-0000000' : '',
+      picked_at: at(12), delivered_at: at(14), created_at: at(11), date
+    } as CourierJob;
+  });
+}

@@ -344,6 +344,9 @@ html[data-theme='dark'] .mlist > li {
 html[data-theme='dark'] .ice-num-input {
   background: var(--card);
 }
+html[data-theme='dark'] .cp-hero-btn {
+  background: var(--card);
+}
 html[data-theme='dark'] .ice-cat-ic {
   background: color-mix(in srgb, var(--tone) 14%, var(--card));
 }

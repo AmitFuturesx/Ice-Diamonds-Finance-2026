@@ -86,6 +86,36 @@ export interface Delivery {
   notes: string;
   status?: PaymentStatus; // needs the deliveries.status column (supabase/migrations/2026-11-13_deliveries_status.sql)
   payment_day?: string; // "10" / "15" / "19" or "" (supabase/migrations/2026-11-13_payment_day.sql)
+  vat_rate?: number; // 0.18 manual, 0 private couriers (supabase/migrations/2026-12-02_courier_system.sql)
+}
+
+// ---------- Private couriers (Oren, Robi) ----------
+export type CourierStage = 'offer' | 'price' | 'approval' | 'assigned' | 'picked' | 'cash' | 'delivered' | 'cancelled';
+export interface CourierJob {
+  id: number; // the delivery number in the messages
+  deal_id: string;
+  stage: CourierStage;
+  stage_at: string;
+  stuck_reason: string | null;
+  courier_id: string | null;
+  courier_name?: string;
+  price: number | null;
+  city: string;
+  address: string;
+  customer_name: string;
+  customer_phone: string;
+  note: string;
+  cash_due: number;
+  cash_collected: number | null;
+  created_at: string;
+  courier_kind?: 'courier' | 'dispatcher';
+  cash_arrived_at?: string | null; // Eliav confirmed the cash arrived
+  cash_handed_at?: string | null; // the courier says he handed the cash over
+  runner_name?: string; // the courier Robi sent
+  runner_phone?: string;
+  picked_at?: string | null;
+  delivered_at?: string | null;
+  date?: string; // the day it was recorded in the month
 }
 
 // ---------- Employees / payroll ----------

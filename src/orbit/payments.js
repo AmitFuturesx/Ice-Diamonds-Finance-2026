@@ -1,6 +1,6 @@
 /* Every payment of the open month in one shape — shared by the dashboard and the invoices page.
    { uid, cat, id, name, sub, amount, status, dayKey, mood, raw } */
-import { computePay, VAT_RATE } from '../lib/payroll'
+import { computePay, deliveryGross } from '../lib/payroll'
 
 export const CATS = [
   { id: 'fixed', title: 'הוצאות קבועות', icon: 'receipt', tone: '#2c6d85', page: 'fixed_expenses' },
@@ -46,6 +46,6 @@ export function buildPayments({ fixedExpenses = [], variableExpenses = [], emplo
       .filter((e) => e.active !== false)
       .map((e) => ({ uid: `p${e.id}`, cat: 'payroll', id: e.id, name: e.name, sub: e.role, dayKey: bucketKey(e.payment_day ? parseInt(e.payment_day, 10) : NaN), amount: computePay(e, empMonthById[e.id], employees, empMonthById).total, status: empMonthById[e.id]?.status || UNPAID, raw: e })),
     ...debts.map((d) => ({ uid: `d${d.id}`, cat: 'debt', id: d.id, name: d.name, amount: n0(d.monthly_payment), status: d.status || UNPAID, dayKey: bucketKey(d.payment_date ? parseInt(String(d.payment_date).split('-').pop(), 10) : NaN), mood: d.mood || 'happy', raw: d })),
-    ...deliveries.map((d) => ({ uid: `s${d.id}`, cat: 'delivery', id: d.id, name: `${d.route_from} ← ${d.route_to}`, sub: fmtDate(d.date), dayKey: bucketKey(d.payment_day ? parseInt(d.payment_day, 10) : NaN), amount: n0(d.price) * (1 + VAT_RATE), status: d.status || UNPAID, raw: d }))
+    ...deliveries.map((d) => ({ uid: `s${d.id}`, cat: 'delivery', id: d.id, name: `${d.route_from} ← ${d.route_to}`, sub: fmtDate(d.date), dayKey: bucketKey(d.payment_day ? parseInt(d.payment_day, 10) : NaN), amount: deliveryGross(d), status: d.status || UNPAID, raw: d }))
   ]
 }

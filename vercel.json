@@ -1,3 +1,4 @@
 {
-  "crons": [{ "path": "/api/staff-sync", "schedule": "50 21 * * *" }]
+  "crons": [{ "path": "/api/staff-sync", "schedule": "50 21 * * *" }],
+  "rewrites": [{ "source": "/c/:token", "destination": "/index.html" }]
 }

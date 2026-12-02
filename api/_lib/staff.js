@@ -116,6 +116,10 @@ export function db({ as, token }) {
     insert: (table, rows) => call('POST', table, rows, 'return=minimal'),
     upsert: (table, rows, onConflict) => call('POST', `${table}?on_conflict=${onConflict}`, rows, 'resolution=merge-duplicates,return=minimal'),
     patch: (path, body) => call('PATCH', path, body, 'return=minimal'),
+    /** PATCH that returns the changed rows (an empty list = the filter matched nothing) */
+    update: (path, body) => call('PATCH', path, body, 'return=representation'),
+    /** INSERT that returns the new rows */
+    create: (table, rows) => call('POST', table, rows, 'return=representation'),
     rpc: (fn, args) => call('POST', `rpc/${fn}`, args)
   }
 }

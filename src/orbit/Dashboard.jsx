@@ -163,7 +163,7 @@ export default function Dashboard(props) {
   const series = window12.map((m) => {
     if (m.id === activeMonthId) return { m, label: SHORT_MONTH[m.month_number] || m.name, income, expenses: all.total, net: profit }
     const t = hist[m.id] || {}
-    const exp = n0(t.fixed) + n0(t.variable) + n0(t.debts) + n0(t.deliveries) * (1 + VAT_RATE) + payrollOf(employees, t.staff)
+    const exp = n0(t.fixed) + n0(t.variable) + n0(t.debts) + (t.deliveriesGross != null ? n0(t.deliveriesGross) : n0(t.deliveries) * (1 + VAT_RATE)) + payrollOf(employees, t.staff)
     return { m, label: SHORT_MONTH[m.month_number] || m.name, income: n0(t.income), expenses: exp, net: n0(t.income) - exp }
   })
   const prev = series.length > 1 ? series[series.length - 2] : null

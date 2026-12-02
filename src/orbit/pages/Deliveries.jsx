@@ -1,9 +1,13 @@
-/* שליחויות — deliveries with net / VAT / gross, table, and top routes. */
-import { useMemo, useState } from 'react'
+/* שליחויות: tabs פעילים (private couriers on the way) and היסטוריה (every delivery of the month: net, VAT, gross, top routes). */
+import { useEffect, useMemo, useState } from 'react'
 import Icon from '../Icon'
-import { CardHead, Empty, Field, FormModal, HBars, Kpi, Menu, PageHead, Pager, SearchInput } from '../kit'
+import { CardHead, Empty, Field, FormModal, HBars, Kpi, Menu, PageHead, Pager, SearchInput, Segmented } from '../kit'
 import { ils, ilsK } from '../lib'
-import { VAT_RATE } from '../../lib/payroll'
+import { deliveryVat } from '../../lib/payroll'
+import { dbService } from '../../lib/supabase'
+import CourierActive from './CourierActive'
+import CourierMonth from './CourierMonth'
+import CourierAdmin from './CourierAdmin'
 import { Modal, MonthBar, SortBtn, downloadCsv, useSorted } from './common'
 
 const PER = 10
@@ -14,14 +18,28 @@ const fmtDate = (s) => {
 }
 
 export default function Deliveries(props) {
-  const { deliveries = [], activeMonthId, months = [], onChangeMonth, onAddMonth, onSaveDelivery, onDeleteDelivery, notify } = props
+  const { deliveries = [], activeMonthId, monthYear, monthNumber, months = [], onChangeMonth, onAddMonth, onSaveDelivery, onDeleteDelivery, notify } = props
+  const monthObj = months.find((m) => m.id === activeMonthId)
+  const monthLabel = monthObj ? (monthObj.name.includes(String(monthObj.year)) ? monthObj.name : `${monthObj.name} ${monthObj.year}`) : ''
   const price = (d) => Number(d.price) || 0
   const net = deliveries.reduce((a, d) => a + price(d), 0)
-  const vat = net * VAT_RATE
+  // each delivery carries its own VAT: manual 18%, Oren and Robi 0 (their price is final)
+  const vat = deliveries.reduce((a, d) => a + price(d) * deliveryVat(d), 0)
+  const noVat = deliveries.filter((d) => deliveryVat(d) === 0).length
+  const [tab, setTab] = useState('active')
+  const [jobs, setJobs] = useState([])
+  useEffect(() => {
+    let alive = true
+    dbService.getOpenCourierJobs().then((j) => alive && setJobs(j))
+    return () => {
+      alive = false
+    }
+  }, [])
   const [q, setQ] = useState('')
   const [sort, setSort] = useState({ key: 'date', dir: 'desc' })
   const [page, setPage] = useState(1)
   const [form, setForm] = useState(null)
+  const [admin, setAdmin] = useState(false)
   const s = q.trim().toLowerCase()
   const filtered = useMemo(() => deliveries.filter((d) => !s || `${d.route_from} ${d.route_to} ${d.notes || ''}`.toLowerCase().includes(s)), [deliveries, s])
   const sorted = useSorted(filtered, sort, {
@@ -61,6 +79,9 @@ export default function Deliveries(props) {
         <button className="btn btn--white" onClick={exportCsv}>
           <Icon name="download" /> ייצוא
         </button>
+        <button className="btn btn--white" onClick={() => setAdmin(true)}>
+          <Icon name="users" /> השליחים
+        </button>
         <button className="btn btn--primary" onClick={() => setForm({})}>
           <Icon name="plus" /> שליחות חדשה
         </button>
@@ -69,11 +90,40 @@ export default function Deliveries(props) {
       <div className="grid-kpi">
         <Kpi icon="truck" label="שליחויות החודש" value={deliveries.length} format="num" d={0} />
         <Kpi icon="wallet" label="סה״כ נטו" value={net} tone="teal" d={1} foot="ללא מע״מ" />
-        <Kpi icon="receipt" label={`מע״מ (${Math.round(VAT_RATE * 100)}%)`} value={vat} tone="orange" d={2} />
+        <Kpi icon="receipt" label="מע״מ" value={vat} tone="orange" d={2} foot={noVat ? `${noVat} בשליח פרטי, בלי מע״מ` : '18%'} />
         <Kpi icon="coins" label="לתשלום כולל מע״מ" value={net + vat} tone="purple" d={3} foot={deliveries.length ? `ממוצע ${ils(net / deliveries.length)} לשליחות` : null} />
       </div>
 
-      <section className="card card-pad card-in has-mlist" style={{ '--d': 4 }}>
+      <div className="cj-tabs card-in" style={{ '--d': 4 }}>
+        <Segmented
+          label="שליחויות"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { id: 'active', label: 'בדרך עכשיו', icon: 'truck', count: jobs.length },
+            { id: 'couriers', label: 'לפי שליח', icon: 'users' },
+            { id: 'history', label: 'כל השליחויות של החודש', icon: 'receipt', count: deliveries.length }
+          ]}
+        />
+      </div>
+
+      {tab === 'active' && (
+        <section className="card card-pad card-in has-mlist" style={{ '--d': 5 }}>
+          <CardHead title="משלוחים בדרך עכשיו" sub="שליח פרטי, מהרגע שההזמנה מוכנה ועד שהלקוח מקבל אותה" icon="truck" />
+          <CourierActive jobs={jobs} />
+        </section>
+      )}
+
+      {tab === 'couriers' && (
+        <section className="card card-pad card-in has-mlist" style={{ '--d': 5 }}>
+          <CardHead title="שליחים פרטיים" sub="כמה כל שליח עשה החודש וכמה מגיע לו" icon="users" />
+          <CourierMonth activeMonthId={activeMonthId} monthYear={monthYear} monthNumber={monthNumber} monthLabel={monthLabel} notify={notify} />
+        </section>
+      )}
+
+      {tab === 'history' && (
+      <>
+      <section className="card card-pad card-in has-mlist" style={{ '--d': 5 }}>
         <div className="toolbar rv" style={{ '--i': 0 }}>
           <span className="toolbar-spacer" />
           <SearchInput
@@ -157,6 +207,14 @@ export default function Deliveries(props) {
           {deliveries.length ? <HBars items={group('route_from')} d={6} format={(v) => ilsK(v)} /> : <p className="empty">אין עדיין נתונים</p>}
         </section>
       </div>
+      </>
+      )}
+
+      {admin && (
+        <Modal label="השליחים" onClose={() => setAdmin(false)}>
+          {(close) => <CourierAdmin close={close} notify={notify} />}
+        </Modal>
+      )}
 
       {form && (
         <Modal label="טופס שליחות" onClose={() => setForm(null)}>

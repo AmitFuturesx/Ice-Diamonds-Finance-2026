@@ -2,6 +2,12 @@ import type { Employee, EmployeeMonth } from '../types';
 
 export const VAT_RATE = 0.18; // Israeli VAT
 
+/** A delivery's own VAT: manual ones 18%, private couriers (Oren, Robi) 0. Rows from before the column existed count as 18%. */
+export const deliveryVat = (d: { vat_rate?: number | null } | null | undefined): number =>
+  d?.vat_rate == null || !Number.isFinite(Number(d.vat_rate)) ? VAT_RATE : Number(d.vat_rate);
+/** Price including the delivery's own VAT */
+export const deliveryGross = (d: { price?: number | string | null; vat_rate?: number | null }): number => (Number(d.price) || 0) * (1 + deliveryVat(d));
+
 export interface PayBreakdown {
   hourlyPay: number;     // hours × hourly rate
   fixedPay: number;      // monthly fee

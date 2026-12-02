@@ -1,8 +1,6 @@
 import type { FixedExpense, VariableExpense, Debt, IncomeEntry, Delivery, Employee, EmployeeMonth } from '../types';
-import { computePay, VAT_RATE } from './payroll';
+import { computePay, VAT_RATE, deliveryGross } from './payroll';
 import { CATS, DAYS, buildPayments, isPurchase, totals } from '../orbit/payments';
-
-const VAT_LABEL = `${Math.round(VAT_RATE * 100)}%`;
 
 export interface MonthExportData {
   monthLabel: string; // e.g. "אוקטובר 2026"
@@ -234,7 +232,7 @@ export async function exportMonthToExcel(data: MonthExportData): Promise<void> {
       { header: 'מוצא', key: 'from', width: 18 },
       { header: 'יעד', key: 'to', width: 18 },
       { header: 'מחיר נטו', key: 'net', width: 14, money: true },
-      { header: `כולל מע״מ (${VAT_LABEL})`, key: 'gross', width: 16, money: true },
+      { header: 'כולל מע״מ', key: 'gross', width: 16, money: true },
       { header: 'הערות', key: 'notes', width: 36 }
     ],
     data.deliveries.map((d) => ({
@@ -242,10 +240,10 @@ export async function exportMonthToExcel(data: MonthExportData): Promise<void> {
       from: d.route_from,
       to: d.route_to,
       net: num(d.price),
-      gross: num(d.price) * (1 + VAT_RATE),
+      gross: deliveryGross(d),
       notes: d.notes || ''
     })),
-    { date: 'סה״כ', net: deliveriesNet, gross: deliveriesNet * (1 + VAT_RATE) }
+    { date: 'סה״כ', net: deliveriesNet, gross: sum(data.deliveries, deliveryGross) }
   );
 
   // ---------- Sheet 7: payroll ----------
