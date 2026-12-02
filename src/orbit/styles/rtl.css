@@ -794,3 +794,171 @@ html {
     text-align: start;
   }
 }
+
+/* ---------- employee matching with the staff app (StaffMatch.jsx) ---------- */
+.modal-card.ice-match-modal {
+  width: min(60rem, 100%);
+}
+.ice-match .fm-head {
+  margin-bottom: 1.2rem;
+}
+.ice-match-wait {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 2rem 0;
+  justify-content: center;
+  color: var(--muted);
+}
+.ice-match-wait .icon {
+  animation: iceSpin 1s linear infinite;
+}
+@keyframes iceSpin {
+  to {
+    rotate: 360deg;
+  }
+}
+.ice-match-err {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  padding: 1rem 1.2rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--red) 9%, var(--card));
+  color: var(--ink);
+}
+.ice-match-err span {
+  color: var(--muted);
+}
+.ice-match-sum {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin-bottom: 1.4rem;
+}
+.ice-match-sum span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 1rem;
+  background: var(--row-grey);
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.ice-match-sum b {
+  font-size: 1.5rem;
+  color: var(--ink);
+  line-height: 1.1;
+}
+.ice-match-sum .is-warn {
+  background: color-mix(in srgb, var(--orange) 14%, var(--card));
+}
+.ice-match-h {
+  margin: 0.4rem 0 0.6rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+.ice-match-list {
+  list-style: none;
+  margin: 0 0 1.2rem;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.ice-match-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) 1.4rem minmax(0, 1.5fr) 7.5rem;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 1rem;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.ice-match-row.is-guess {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--orange) 60%, transparent);
+}
+.ice-match-row.is-hidden {
+  grid-template-columns: minmax(0, 1fr) auto;
+  opacity: 0.85;
+}
+.ice-match-row .person-text span {
+  font-size: 0.82rem;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+.ice-match-off {
+  margin-inline-start: 0.4rem;
+  font-style: normal;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.ice-match-arrow {
+  color: var(--muted-2);
+  display: grid;
+  place-items: center;
+}
+.ice-match-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.ice-match-amt {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.1rem;
+  font-variant-numeric: tabular-nums;
+}
+.ice-match-amt small,
+.ice-match-note,
+.ice-match-foot {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.ice-match-note {
+  margin: 0 0 0.8rem;
+}
+.ice-match .fm-actions {
+  align-items: center;
+}
+.ice-match-foot {
+  margin-inline-end: auto;
+}
+@media (max-width: 767px) {
+  .ice-match-sum {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ice-match-row {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'who' 'pick' 'amt';
+    gap: 0.6rem;
+  }
+  .ice-match-row .ice-match-amt {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: 0.5rem;
+  }
+  .ice-match-row .person {
+    grid-area: who;
+  }
+  .ice-match-row .ice-match-amt {
+    grid-area: amt;
+  }
+  .ice-match-row .ice-match-pick {
+    grid-area: pick;
+  }
+  .ice-match-arrow {
+    display: none;
+  }
+  .ice-match-row.is-hidden {
+    grid-template-areas: none;
+  }
+}

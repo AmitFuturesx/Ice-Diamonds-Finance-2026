@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
-import { 
-  Month, 
+import {
+  StaffAppEmployee,
+  Month,
   FixedExpense, 
   VariableExpense, 
   Debt, 
@@ -814,6 +815,40 @@ export const dbService = {
     if (!token) return { ok: false, error: 'צריך להתחבר מחדש למערכת' };
     try {
       const r = await fetch(`/api/morning-drafts?days=${days}`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await r.json().catch(() => null);
+      return res && typeof res.ok === 'boolean' ? res : { ok: false, error: `השרת לא הגיב כמו שצריך (${r.status})` };
+    } catch {
+      return { ok: false, error: 'אין חיבור לאינטרנט או שהשרת לא זמין' };
+    }
+  },
+
+  /**
+   * The employee list from the staff app (read only, through /api/staff-roster).
+   * Demo mode returns fictional people so the matching screen can be shown without live data.
+   */
+  async getStaffRoster(month?: string): Promise<{ ok: boolean; error?: string; month?: string; generated_at?: string; employees?: StaffAppEmployee[] }> {
+    if (!(isLiveSupabase && supabaseClient)) {
+      await new Promise((r) => setTimeout(r, 600));
+      const e = (staff_id: string, name: string, closer_name: string, pay_type: string, employment_type: string, hourly_rate: number, monthly_salary: number, commission_pct: number, total: number, commission_waiting: number, active = true): StaffAppEmployee =>
+        ({ staff_id, name, closer_name, active, pay_type, employment_type, hourly_rate, monthly_salary, commission_pct, total, commission_waiting });
+      return {
+        ok: true,
+        month: new Date().toISOString().slice(0, 7),
+        generated_at: new Date().toISOString(),
+        employees: [
+          e('demo-1', 'נועה לוי', 'נועה', 'hourly', 'payslip', 45, 0, 10, 4120, 310),
+          e('demo-2', 'יואב כהן', 'יואב', 'hourly', 'payslip', 42, 0, 8, 3380, 0),
+          e('demo-3', 'מאיה ברק', 'מאיה', 'monthly', 'exempt', 0, 900, 0, 900, 0),
+          e('demo-4', 'רון שלום', 'רון', 'hourly', 'payslip', 40, 0, 0, 1240, 0, false)
+        ]
+      };
+    }
+    const { data } = await supabaseClient.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return { ok: false, error: 'צריך להתחבר מחדש למערכת' };
+    try {
+      const q = month && /^\d{4}-\d{2}$/.test(month) ? `?m=${month}` : '';
+      const r = await fetch(`/api/staff-roster${q}`, { headers: { Authorization: `Bearer ${token}` } });
       const res = await r.json().catch(() => null);
       return res && typeof res.ok === 'boolean' ? res : { ok: false, error: `השרת לא הגיב כמו שצריך (${r.status})` };
     } catch {

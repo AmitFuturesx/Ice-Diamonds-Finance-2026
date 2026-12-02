@@ -5,6 +5,7 @@ import { Avatar, CardHead, Chips, DonutMulti, Empty, Field, FormModal, HBars, Kp
 import { ils, ilsK } from '../lib'
 import { computePay, VAT_RATE } from '../../lib/payroll'
 import { Modal, MonthBar } from './common'
+import StaffMatch from './StaffMatch'
 
 const DEPTS = [
   { id: 'sales', label: 'אנשי מכירות', noun: 'נציג', hint: 'לדוג׳ נציג מכירות' },
@@ -19,6 +20,7 @@ export default function Employees(props) {
   const { employees = [], employeeMonths = [], activeMonthId, months = [], onChangeMonth, onAddMonth, onSaveEmployee, onDeleteEmployee, onSaveEmployeeMonth, notify } = props
   const [dept, setDept] = useState('sales')
   const [form, setForm] = useState(null)
+  const [matching, setMatching] = useState(false)
 
   const byEmp = {}
   employeeMonths.forEach((m) => (byEmp[m.employee_id] = m))
@@ -87,6 +89,9 @@ export default function Employees(props) {
         }
       >
         <MonthBar months={months} value={activeMonthId} onChange={onChangeMonth} onAdd={onAddMonth} />
+        <button className="btn btn--ghost" onClick={() => setMatching(true)}>
+          <Icon name="link" /> התאמה לאפליקציה
+        </button>
         <button className="btn btn--primary" onClick={() => setForm(empty(dept))}>
           <Icon name="userPlus" /> הוספת {D.noun}
         </button>
@@ -228,6 +233,12 @@ export default function Employees(props) {
           )}
         </section>
       </div>
+
+      {matching && (
+        <Modal label="התאמת עובדים לאפליקציה" className="ice-match-modal" onClose={() => setMatching(false)}>
+          {(close) => <StaffMatch employees={employees} close={close} />}
+        </Modal>
+      )}
 
       {form && (
         <Modal label="טופס עובד" onClose={() => setForm(null)}>

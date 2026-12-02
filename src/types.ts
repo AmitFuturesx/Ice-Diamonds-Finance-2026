@@ -109,6 +109,21 @@ export interface Employee {
   payment_day?: string; // salary day: "10" / "15" / "19" or "" (supabase/migrations/2026-11-13_payment_day.sql)
 }
 
+// One person as the staff app (ice-staff-app) reports them; the staff app is the source of truth for pay
+export interface StaffAppEmployee {
+  staff_id: string;
+  name: string;
+  closer_name: string;
+  active: boolean;
+  pay_type: string;        // "hourly" / ...
+  employment_type: string; // "payslip" / "exempt" ...
+  hourly_rate: number;
+  monthly_salary: number;
+  commission_pct: number;
+  total: number;              // pay.total for the month
+  commission_waiting: number; // not in total: customer has not paid yet
+}
+
 // One employee's numbers for one month
 export interface EmployeeMonth {
   id: string;
