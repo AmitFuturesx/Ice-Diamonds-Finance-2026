@@ -237,7 +237,7 @@ const env = () => ({
   testPhone: normPhone(process.env.COURIER_TEST_PHONE || ''),
   ownerPhone: normPhone(process.env.COURIER_OWNER_PHONE || ''),
   writeDeals: process.env.COURIER_WRITE_DEALS === '1',
-  secret: process.env.COURIER_SECRET || '',
+  secret: (process.env.COURIER_SECRET || '').trim(),
   site: (process.env.COURIER_SITE_URL || 'https://ice-diamonds-finance-2026.vercel.app').replace(/\/$/, '')
 })
 export const personalLink = (courier, e = env()) => {

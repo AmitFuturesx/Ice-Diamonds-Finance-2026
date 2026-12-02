@@ -52,8 +52,8 @@ export function makeStore(d) {
 }
 
 const hookAllowed = (request) => {
-  const secret = process.env.COURIER_SECRET
-  return Boolean(secret) && same(request.headers.get('x-courier-secret') || '', secret)
+  const secret = (process.env.COURIER_SECRET || '').trim() // a pasted space or line break must not lock everyone out
+  return Boolean(secret) && same((request.headers.get('x-courier-secret') || '').trim(), secret)
 }
 const errorText = (err) => (err instanceof CommandaError || /[֐-׿]/.test(err?.message || '') ? err.message : 'שגיאה לא צפויה')
 const body = async (request) => {
@@ -69,7 +69,7 @@ const body = async (request) => {
 /* ---------- the courier's page ---------- */
 
 async function courierByToken(d, token) {
-  const secret = process.env.COURIER_SECRET
+  const secret = (process.env.COURIER_SECRET || '').trim() // a pasted space or line break must not lock everyone out
   if (!secret || !/^[A-Za-z0-9_-]{20,64}$/.test(token || '')) return null
   const couriers = await d.get('couriers?select=id,name,phone,kind,active,token_hash&active=eq.true&token_hash=not.is.null')
   return (couriers || []).find((c) => same(linkToken(secret, c), token)) || null
