@@ -1182,14 +1182,14 @@ html {
   font-weight: 400;
 }
 .cj-stage small.is-stuck {
-  color: var(--red);
+  color: var(--orange);
   font-weight: 600;
 }
 .tbl-body .tbl-row.cj-row-stuck {
-  background: color-mix(in srgb, var(--red) 7%, transparent);
+  background: color-mix(in srgb, var(--orange) 7%, transparent);
 }
 .mlist li.cj-row-stuck {
-  background: color-mix(in srgb, var(--red) 7%, transparent);
+  background: color-mix(in srgb, var(--orange) 7%, transparent);
 }
 .mlist li .cj-stage {
   margin-top: 0.6rem;

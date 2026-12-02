@@ -3,7 +3,7 @@
  *
  *   POST ?a=start    Commanda: a deal is "ready for pickup" with a private courier. Body { deal_id }.
  *   POST ?a=reply    Commanda: someone answered a message. Body { job_id, msg_type, reply, button, from }.
- *   POST ?a=tick     Every 5 minutes (Supabase pg_cron): reminders and "stuck" marks.
+ *   POST ?a=tick     Every 15 minutes (Supabase pg_cron): reminders every half hour, and the one-hour offer limit.
  *        These three need the header  X-Courier-Secret: <COURIER_SECRET>.
  *
  *   GET  ?a=page&t=<token>[&m=YYYY-MM]   The courier's own page (no login; the token is his personal link).

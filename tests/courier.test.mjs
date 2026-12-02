@@ -168,22 +168,52 @@ test('Eliav rejects: marked for manual handling, nothing sent to Oren', () => {
   assert.deepEqual(d.send, [])
 })
 
-test('timers: one reminder, then stuck', async () => {
+const ago = (now, min) => new Date(now - min * 60000).toISOString()
+const reminder = (now, min, stage) => ({ kind: 'reminder', at: ago(now, min), detail: { stage } })
+
+test('timers: a reminder every half hour, nobody is "stuck" for being slow', async () => {
   const now = Date.now()
-  const job = { id: 1, stage: 'price', stage_at: new Date(now - 25 * 60000).toISOString(), stuck_reason: null }
-  assert.deepEqual(timerFor(job, [], now), { remind: 'price' })
-  assert.equal(timerFor(job, [{ kind: 'reminder', at: new Date(now - 60000).toISOString(), detail: { stage: 'price' } }], now), null)
-  assert.match(timerFor({ ...job, stage_at: new Date(now - 45 * 60000).toISOString() }, [], now).stuck, /40 דקות/)
-  assert.match(timerFor({ ...job, stage: 'offer', stage_at: new Date(now - 61 * 60000).toISOString() }, [], now).stuck, /שעה/)
+  const job = { id: 1, stage: 'price', stage_at: ago(now, 20), stuck_reason: null }
+  assert.equal(timerFor(job, [], now), null, 'not before half an hour')
+  assert.deepEqual(timerFor({ ...job, stage_at: ago(now, 31) }, [], now), { remind: 'price' })
+  assert.equal(timerFor({ ...job, stage_at: ago(now, 45) }, [reminder(now, 14, 'price')], now), null, 'one per half hour')
+  assert.deepEqual(timerFor({ ...job, stage_at: ago(now, 61) }, [reminder(now, 30, 'price')], now), { remind: 'price' }, 'and again')
+  // hours of silence in any later stage still only remind
+  for (const stage of ['approval', 'picked', 'cash']) {
+    const t = timerFor({ ...job, stage, stage_at: ago(now, 300) }, [1, 2, 3].map((i) => reminder(now, 300 - i * 30, stage)), now)
+    assert.deepEqual(t, { remind: stage }, stage)
+  }
+  assert.equal(timerFor({ ...job, stage: 'assigned', stage_at: ago(now, 300) }, [], now), null, 'no reminders before pickup')
+  assert.equal(timerFor({ ...job, stuck_reason: 'x', stage_at: ago(now, 300) }, [], now), null, 'the office already has it')
+
+  // the offer: one reminder at half an hour, at an hour it goes to Robi
+  const offer = { ...job, stage: 'offer' }
+  assert.deepEqual(timerFor({ ...offer, stage_at: ago(now, 31) }, [], now), { remind: 'offer' })
+  assert.match(timerFor({ ...offer, stage_at: ago(now, 61) }, [reminder(now, 30, 'offer')], now).attention, /להעביר לרובי/)
 
   const w = world()
   await startFromDeal(w.deps, 'deal-1')
-  await applyAnswer(w.deps, 1, 'offer', 'לוקח', 'whatsapp', TEST)
-  w.jobs.get(1).stage_at = new Date(now - 25 * 60000).toISOString()
+  w.jobs.get(1).stage_at = ago(now, 31)
   const r1 = await runTimers(w.deps, now)
   const r2 = await runTimers(w.deps, now)
   assert.equal(r1.reminders, 1)
-  assert.equal(r2.reminders, 0, 'only one reminder')
+  assert.equal(r2.reminders, 0, 'the next tick does not repeat it')
+  assert.deepEqual(w.sent.map((m) => m.msg_type), ['offer', 'offer'], 'the reminder is the same offer again')
+  const r3 = await runTimers(w.deps, now + 30 * 60000)
+  assert.equal(r3.attention, 1)
+  assert.match(w.jobs.get(1).stuck_reason, /להעביר לרובי/)
+  assert.equal(w.sent.length, 2, 'nothing more goes to Oren after the hour')
+})
+
+test('Commanda deal: only "מצב הזמנה", only when switched on', async () => {
+  const w = world({ env: { writeDeals: true } })
+  await startFromDeal(w.deps, 'deal-1')
+  for (const [t, a] of [['offer', 'לוקח'], ['price', '70'], ['approval', 'מאשר'], ['assigned', 'אספתי']]) await applyAnswer(w.deps, 1, t, a, 'whatsapp', TEST)
+  assert.deepEqual(w.dealWrites, [{ id: 'deal-1', fields: { production_status: 'הזמנה נשלחה לשליח הפרטי' } }])
+  await applyAnswer(w.deps, 1, 'picked', 'מסרתי', 'whatsapp', TEST)
+  await applyAnswer(w.deps, 1, 'cash', '1499', 'whatsapp', TEST)
+  assert.deepEqual(w.dealWrites[1], { id: 'deal-1', fields: { production_status: 'ההזמנה נמסרה' } })
+  assert.equal(w.dealWrites.length, 2, 'nothing else is written to the deal')
 })
 
 test('each message sends exactly the fields its Commanda object has', () => {

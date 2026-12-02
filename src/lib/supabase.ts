@@ -1096,7 +1096,7 @@ function demoCourierJobs(): CourierJob[] {
   const base = { deal_id: 'demo', courier_id: 'demo-oren', address: '', customer_phone: '050-0000000', note: '', cash_collected: null, stuck_reason: null } as const;
   return [
     { ...base, id: 15, stage: 'offer', stage_at: ago(12), courier_name: 'אורן', price: null, city: 'חולון', customer_name: 'ישראל ישראלי', cash_due: 1499, created_at: ago(12) },
-    { ...base, id: 14, stage: 'approval', stage_at: ago(34), courier_name: 'אורן', price: 80, city: 'פתח תקווה', customer_name: 'דנה כהן', cash_due: 0, created_at: ago(70), stuck_reason: 'אליאב עוד לא אישר את המחיר, כבר 34 דקות' },
+    { ...base, id: 14, stage: 'offer', stage_at: ago(64), courier_name: 'אורן', price: null, city: 'פתח תקווה', customer_name: 'דנה כהן', cash_due: 0, created_at: ago(70), stuck_reason: 'השליח לא ענה על ההצעה שעה, להעביר לרובי' },
     { ...base, id: 13, stage: 'assigned', stage_at: ago(25), courier_name: 'אורן', price: 70, city: 'גבעתיים', customer_name: 'משה לוי', cash_due: 0, created_at: ago(95) },
     { ...base, id: 12, stage: 'picked', stage_at: ago(48), courier_name: 'אורן', price: 90, city: 'ראשון לציון', customer_name: 'רותם אברהם', cash_due: 2350, created_at: ago(180) },
     { ...base, id: 16, stage: 'assigned', stage_at: ago(6), courier_id: 'demo-robi', courier_name: 'רובי', courier_kind: 'dispatcher', price: 90, city: 'בת ים', customer_name: 'אורית נחום', cash_due: 1200, created_at: ago(30) },

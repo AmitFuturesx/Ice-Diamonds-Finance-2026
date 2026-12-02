@@ -29,7 +29,7 @@ function StageCell({ j }) {
   const st = STAGES[j.stage] || { label: j.stage, tone: 'grey', line: () => '' }
   return (
     <span className="cj-stage">
-      {j.stuck_reason ? <Pill tone="red">תקוע</Pill> : <Pill tone={st.tone}>{st.label}</Pill>}
+      {j.stuck_reason ? <Pill tone="orange">לטיפול שלנו</Pill> : <Pill tone={st.tone}>{st.label}</Pill>}
       <small className={j.stuck_reason ? 'is-stuck' : ''}>
         {j.stuck_reason || `${st.line(j)}, ${since(j.stage_at)}`}
       </small>

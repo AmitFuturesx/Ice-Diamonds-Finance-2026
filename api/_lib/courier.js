@@ -88,6 +88,9 @@ const CF = {
   note: 'field_1'
 }
 export const PRIVATE_COURIER = 'שליח פרטי'
+/** What the courier's taps write into "מצב הזמנה" (existing options, approved by Amit). */
+export const PICKED_STATUS = 'הזמנה נשלחה לשליח הפרטי'
+export const DELIVERED_STATUS = 'ההזמנה נמסרה'
 export const readyStage = () => process.env.COURIER_READY_STAGE || 'הזמנה מוכנה לאיסוף'
 
 /** What the courier system needs from a Commanda deal. */
@@ -184,7 +187,7 @@ export function decide(job, msgType, answer) {
     case 'offer':
       if (msgType !== 'offer') break
       if (is('לוקח')) return { to: 'price', send: ['price'], event: 'took' }
-      if (is('לא מתאים')) return { to: 'offer', patch: { stuck_reason: 'השליח לא לקח את המשלוח, צריך לטפל ידנית' }, send: [], event: 'declined' }
+      if (is('לא מתאים')) return { to: 'offer', patch: { stuck_reason: 'השליח לא לקח את המשלוח, להעביר לרובי' }, send: [], event: 'declined' }
       // he answered the offer with a price straight away
       if (amount != null && amount > 0) return { to: 'approval', patch: { price: amount }, send: ['approval'], event: 'price' }
       return { ignore: 'unclear' }
@@ -260,13 +263,11 @@ async function writeDeal(deps, step, job, courier) {
   const e = deps.env || env()
   if (!e.writeDeals || !job.deal_id) return
   const fields =
-    step === 'assigned'
-      ? { courier_name: courier.name, courier_phone: courier.phone, courier_price: Number(job.price) || 0 }
-      : step === 'picked'
-        ? { picked_at: new Date(job.picked_at || Date.now()).toISOString() }
-        : step === 'delivered'
-          ? { order_stage: 'ההזמנה נמסרה', delivered_at: new Date(job.delivered_at || Date.now()).toISOString(), cash_collected: Number(job.cash_collected) || 0 }
-          : null
+    step === 'picked'
+      ? { [CF.stage]: PICKED_STATUS }
+      : step === 'delivered'
+        ? { [CF.stage]: DELIVERED_STATUS }
+        : null
   if (!fields) return
   try {
     await deps.commanda.updateDeal(job.deal_id, fields)
@@ -357,49 +358,44 @@ export async function startFromDeal(deps, dealId) {
   return { ok: true, job_id: job.id }
 }
 
-/* ---------- timers (every 5 minutes) ---------- */
+/* ---------- timers (every 15 minutes) ---------- */
 
 const minutesSince = (iso, now) => (now - new Date(iso).getTime()) / 60000
+/** Amit: a reminder every half hour while we wait for an answer. Nobody is marked "stuck" for being slow. */
+export const REMIND_EVERY = 30
+/** Amit: Oren has about an hour to answer the offer, then it goes to Robi (by hand until stage 2). */
+export const OFFER_LIMIT = 60
+/** Stages that wait for an answer, and which message is sent again as the reminder. */
+const WAITING = { offer: 'offer', price: 'price', approval: 'approval', picked: 'picked', cash: 'cash' }
 
-/** What the clock says about one open job. Pure. Returns null or { remind?, stuck? }. */
+/** What the clock says about one open job. Pure. Returns null or { remind?, attention? }. */
 export function timerFor(job, events, now = Date.now()) {
+  if (job.stuck_reason) return null // already waiting for the office
+  const type = WAITING[job.stage]
+  if (!type) return null
   const age = minutesSince(job.stage_at, now)
-  const reminded = events.some((e) => e.kind === 'reminder' && e.detail?.stage === job.stage && new Date(e.at).getTime() >= new Date(job.stage_at).getTime())
-  if (job.stuck_reason) return null
-  switch (job.stage) {
-    case 'offer':
-      return age >= 60 ? { stuck: 'השליח לא ענה על ההצעה כבר שעה' } : null
-    case 'price':
-      if (age >= 40) return { stuck: 'השליח לקח ולא שלח מחיר כבר 40 דקות' }
-      return age >= 20 && !reminded ? { remind: 'price' } : null
-    case 'approval':
-      return age >= 30 && !reminded ? { remind: 'approval' } : null
-    case 'picked':
-      return israelHour(new Date(now)) >= 20 ? { stuck: 'נאסף ועוד לא סומן נמסר' } : null
-    case 'cash':
-      if (age >= 120) return { stuck: 'נמסר והשליח עוד לא כתב כמה מזומן גבה' }
-      return age >= 30 && !reminded ? { remind: 'cash' } : null
-    default:
-      return null
-  }
+  if (job.stage === 'offer' && age >= OFFER_LIMIT) return { attention: 'השליח לא ענה על ההצעה שעה, להעביר לרובי' }
+  const since = new Date(job.stage_at).getTime()
+  const sent = events.filter((e) => e.kind === 'reminder' && e.detail?.stage === job.stage && new Date(e.at).getTime() >= since).length
+  return age >= REMIND_EVERY * (sent + 1) ? { remind: type } : null
 }
 
 export async function runTimers(deps, now = Date.now()) {
   const jobs = await deps.store.openJobs()
   let reminders = 0
-  let stuck = 0
+  let attention = 0
   for (const job of jobs) {
     const t = timerFor(job, await deps.store.events(job.id), now)
     if (!t) continue
-    if (t.stuck) {
-      await deps.store.patch(job.id, { stuck_reason: t.stuck })
-      await deps.store.addEvent(job.id, 'stuck', { reason: t.stuck })
-      stuck++
+    if (t.attention) {
+      await deps.store.patch(job.id, { stuck_reason: t.attention })
+      await deps.store.addEvent(job.id, 'attention', { reason: t.attention })
+      attention++
     } else if (t.remind) {
       await send(deps, t.remind, job, await deps.store.getCourier(job.courier_id))
       await deps.store.addEvent(job.id, 'reminder', { stage: job.stage })
       reminders++
     }
   }
-  return { ok: true, open: jobs.length, reminders, stuck }
+  return { ok: true, open: jobs.length, reminders, attention }
 }
