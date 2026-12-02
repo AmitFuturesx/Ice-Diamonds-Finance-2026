@@ -47,7 +47,7 @@ function world({ months = true, env = {} } = {}) {
     items: [{ name: 'צמיד טניס 16.5 צהוב' }],
     custom_fields: {
       shipping_method: 'שליח פרטי',
-      order_stage: 'מוכנה לאיסוף',
+      production_status: 'הזמנה מוכנה לאיסוף',
       pays_by: 'מזומן',
       payment_status: 'ממתין לתשלום',
       recipient_name: 'ישראל ישראלי',
@@ -62,7 +62,7 @@ function world({ months = true, env = {} } = {}) {
   }
   const commanda = {
     getDeal: async () => deal,
-    createMessage: async (title, fields) => sent.push({ title, ...fields }),
+    createMessage: async (type, title, fields) => sent.push({ msg_type: type, title, ...fields }),
     updateDeal: async (id, fields) => dealWrites.push({ id, fields })
   }
   const deps = { store, commanda, env: { testPhone: TEST, ownerPhone: OWNER, writeDeals: false, secret: 's3cret', site: 'https://x.test', ...env } }
@@ -184,4 +184,21 @@ test('timers: one reminder, then stuck', async () => {
   const r2 = await runTimers(w.deps, now)
   assert.equal(r1.reminders, 1)
   assert.equal(r2.reminders, 0, 'only one reminder')
+})
+
+test('each message sends exactly the fields its Commanda object has', () => {
+  const OBJECT_FIELDS = {
+    offer: ['to_phone', 'to_name', 'job_id', 'city', 'cash_line'],
+    price: ['to_phone', 'job_id', 'city'],
+    approval: ['to_phone', 'job_id', 'courier_name', 'price', 'city', 'customer_name', 'product'],
+    assigned: ['to_phone', 'job_id', 'customer_name', 'customer_phone', 'address', 'delivery_note', 'cash_line', 'personal_link'],
+    picked: ['to_phone', 'job_id', 'city'],
+    cash: ['to_phone', 'job_id'],
+    on_way: ['to_phone', 'job_id', 'to_name', 'courier_name', 'courier_phone']
+  }
+  const job = { id: 9, city: 'חולון', price: 80, customer_name: 'ישראל ישראלי', customer_phone: '0500000009', address: 'הרצל 1', note: '', cash_due: 0, product: 'צמיד' }
+  for (const [type, fields] of Object.entries(OBJECT_FIELDS)) {
+    const f = messageFields(type, { job, courier: OREN, link: 'https://x.test/c/a', ownerPhone: OWNER })
+    assert.deepEqual(Object.keys(f).sort(), [...fields].sort(), type)
+  }
 })

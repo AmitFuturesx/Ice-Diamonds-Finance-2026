@@ -4,7 +4,20 @@
  * Docs: https://crm.commanda.io/docs/api.md . 3,000 calls per key per 15 minutes; 429 carries Retry-After.
  */
 const BASE = 'https://api.commanda.io/sharon-diamonds/v1/external'
-export const MESSAGES_OBJECT = 'hvdavt_shlychym' // the "הודעות שליחים" object: one record = one WhatsApp message
+/**
+ * One Commanda object per message type: one record = one WhatsApp message, and each object has its own
+ * "record created" automation that sends its template. (Commanda automations cannot filter on an object's
+ * fields, so one shared object with a "type" field would fire every automation for every message.)
+ */
+export const MESSAGE_OBJECTS = {
+  offer: 'hvdavt_shlychym', // הודעות שליחים (the first, shared-object test)
+  price: 'shlychym_mchyr', // שליחים: מחיר
+  approval: 'shlychym_ayshvr_mchyr', // שליחים: אישור מחיר
+  assigned: 'shlychym_shybvtz', // שליחים: שיבוץ
+  picked: 'shlychym_nasf', // שליחים: נאסף
+  cash: 'shlychym_mzvmn', // שליחים: מזומן
+  on_way: 'shlychym_llkvch' // שליחים: ללקוח
+}
 
 export class CommandaError extends Error {
   constructor(message, status, code) {
@@ -46,6 +59,10 @@ export const commanda = {
   getCustomer: (id) => call('GET', `/customers/${encodeURIComponent(id)}`),
   /** partial update: only the custom fields sent change */
   updateDeal: (id, customFields) => call('PUT', `/deals/${encodeURIComponent(id)}`, { custom_fields: customFields }),
-  /** sending a message = creating a record; a Commanda automation per msg_type sends the template */
-  createMessage: (title, fields) => call('POST', `/objects/${MESSAGES_OBJECT}/records`, { title, fields })
+  /** sending a message = creating a record in that type's object; its automation sends the template */
+  createMessage: (type, title, fields) => {
+    const object = MESSAGE_OBJECTS[type]
+    if (!object) throw new CommandaError(`סוג הודעה לא מוכר (${type})`, 0, 'UNKNOWN_TYPE')
+    return call('POST', `/objects/${object}/records`, { title, fields })
+  }
 }

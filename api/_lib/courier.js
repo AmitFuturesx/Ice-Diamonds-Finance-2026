@@ -74,7 +74,7 @@ export const israelHour = (d = new Date()) => Number(new Intl.DateTimeFormat('en
 
 const CF = {
   shipping: 'shipping_method',
-  stage: 'order_stage',
+  stage: 'production_status', // "מצב הזמנה" in Commanda (not order_stage, "שלב ההזמנה", which has no ready-for-pickup value)
   paysBy: 'pays_by',
   payStatus: 'payment_status',
   balance: 'balance_amount',
@@ -88,7 +88,7 @@ const CF = {
   note: 'field_1'
 }
 export const PRIVATE_COURIER = 'שליח פרטי'
-export const readyStage = () => process.env.COURIER_READY_STAGE || 'מוכנה לאיסוף'
+export const readyStage = () => process.env.COURIER_READY_STAGE || 'הזמנה מוכנה לאיסוף'
 
 /** What the courier system needs from a Commanda deal. */
 export function dealToJob(deal) {
@@ -130,11 +130,12 @@ export const isReadyForCourier = (j) => j.shipping === PRIVATE_COURIER && j.orde
  *   on_way   customer_on_way_v1         to customer  {{1}} to_name {{2}} courier_name {{3}} courier_phone
  */
 export function messageFields(type, { job, courier, link, ownerPhone }) {
-  const base = { msg_type: type, job_id: String(job.id) }
-  const forCourier = { ...base, to_phone: courier.phone, to_name: courier.name }
+  // each type has its own Commanda object (MESSAGE_OBJECTS) holding exactly these fields; send no others
+  const base = { job_id: String(job.id) }
+  const forCourier = { ...base, to_phone: courier.phone }
   switch (type) {
     case 'offer':
-      return { ...forCourier, city: job.city || 'לא צוין', cash_line: cashLine(job.cash_due) }
+      return { ...forCourier, to_name: courier.name, city: job.city || 'לא צוין', cash_line: cashLine(job.cash_due) }
     case 'price':
     case 'picked':
       return { ...forCourier, city: job.city || 'לא צוין' }
@@ -144,7 +145,6 @@ export function messageFields(type, { job, courier, link, ownerPhone }) {
       return {
         ...base,
         to_phone: ownerPhone,
-        to_name: 'אליאב',
         courier_name: courier.name,
         price: String(Number(job.price) || 0),
         city: job.city || 'לא צוין',
@@ -251,7 +251,7 @@ async function send(deps, type, job, courier) {
     await deps.store.addEvent(job.id, 'send_skipped', { type, reason: 'no_phone' })
     return
   }
-  await deps.commanda.createMessage(`${type} #${job.id}`, fields)
+  await deps.commanda.createMessage(type, `${type} #${job.id}`, fields)
   await deps.store.addEvent(job.id, 'sent', { type, test: Boolean(e.testPhone) })
 }
 
