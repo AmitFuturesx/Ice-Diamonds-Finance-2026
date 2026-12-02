@@ -90,7 +90,13 @@ export function db({ as, token }) {
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY
   if (!base || !anon) throw new Error('החיבור למסד הנתונים לא הוגדר בשרת')
   if (as === 'service' && !service) throw new Error('עוד לא הוכנס SUPABASE_SERVICE_ROLE_KEY ב-Vercel')
-  const headers = as === 'service' ? { apikey: service, Authorization: `Bearer ${service}` } : { apikey: anon, Authorization: `Bearer ${token}` }
+  // new-style secret keys (sb_secret_...) go only in apikey; the legacy service_role JWT also as Bearer
+  const headers =
+    as === 'service'
+      ? service.startsWith('sb_secret_')
+        ? { apikey: service }
+        : { apikey: service, Authorization: `Bearer ${service}` }
+      : { apikey: anon, Authorization: `Bearer ${token}` }
   const call = async (method, path, body, prefer) => {
     const r = await fetch(`${base}/rest/v1/${path}`, {
       method,
