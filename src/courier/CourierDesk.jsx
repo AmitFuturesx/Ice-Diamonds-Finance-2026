@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Icon from '../orbit/Icon'
 import { ils, useCountUpText } from '../orbit/lib'
-import { dbService } from '../lib/supabase'
+import { getCourierPage, getCourierPageMonth } from './api'
 import { Cash, Today } from './CourierPage'
 import './courier-desk.css'
 
@@ -37,7 +37,7 @@ export default function CourierDesk({ token, data }) {
   const load = (ym) => {
     const k = key(ym.year, ym.month_number)
     if (months[k]) return
-    dbService.getCourierPageMonth(token, ym.year, ym.month_number).then((jobs) => setMonths((m) => ({ ...m, [k]: jobs })))
+    getCourierPageMonth(token, ym.year, ym.month_number).then((jobs) => setMonths((m) => ({ ...m, [k]: jobs })))
   }
   const prev = shift(shown, -1)
   useEffect(() => {
@@ -50,7 +50,7 @@ export default function CourierDesk({ token, data }) {
     if (data.demo) return undefined
     const refresh = async () => {
       if (document.visibilityState !== 'visible') return
-      const fresh = await dbService.getCourierPage(token)
+      const fresh = await getCourierPage(token)
       if (!fresh) return
       setActive(fresh.active)
       setServerCash(fresh.cash || null)
@@ -84,6 +84,7 @@ export default function CourierDesk({ token, data }) {
       </header>
 
       <div className="cd-body">
+        <InstallHint />
         {view === 'now' && <Today jobs={active} done={[]} dispatcher={false} readOnly />}
         {view === 'month' && <MonthView shown={shown} setShown={setShown} jobs={months[key(shown.year, shown.month_number)]} prevJobs={months[key(prev.year, prev.month_number)]} history={data.history} />}
         {view === 'cash' && <Cash jobs={cashJobs} total={cashTotal} />}
@@ -105,6 +106,62 @@ export default function CourierDesk({ token, data }) {
         ))}
       </nav>
     </main>
+  )
+}
+
+/** "Put me on your home screen": one tap on Android, two short steps on iPhone. Gone once installed or closed. */
+function InstallHint() {
+  const standalone = typeof window !== 'undefined' && (window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone)
+  const [hidden, setHidden] = useState(() => standalone || localStorage.getItem('cd-install-hidden') === '1')
+  const [prompt, setPrompt] = useState(null)
+  useEffect(() => {
+    const onPrompt = (e) => {
+      e.preventDefault()
+      setPrompt(e)
+    }
+    const onInstalled = () => setHidden(true)
+    window.addEventListener('beforeinstallprompt', onPrompt)
+    window.addEventListener('appinstalled', onInstalled)
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt)
+      window.removeEventListener('appinstalled', onInstalled)
+    }
+  }, [])
+  if (hidden) return null
+  const iphone = /iphone|ipad|ipod/i.test(navigator.userAgent)
+  const close = () => {
+    localStorage.setItem('cd-install-hidden', '1')
+    setHidden(true)
+  }
+  const install = async () => {
+    prompt.prompt()
+    const r = await prompt.userChoice.catch(() => null)
+    if (r?.outcome === 'accepted') setHidden(true)
+  }
+  return (
+    <section className="cd-install" aria-label="התקנה במסך הבית">
+      <img src="/courier/icon-192.png" alt="" width="44" height="44" />
+      <div>
+        <b>שים את הדף במסך הבית</b>
+        {prompt ? (
+          <span>ייפתח כמו אפליקציה, בלחיצה אחת.</span>
+        ) : iphone ? (
+          <span>בספארי: לוחצים על כפתור השיתוף ואז "הוספה למסך הבית".</span>
+        ) : (
+          <span>בתפריט של הדפדפן: "הוספה למסך הבית" או "התקנת אפליקציה".</span>
+        )}
+      </div>
+      <div className="cd-install-act">
+        {prompt && (
+          <button type="button" className="cd-install-btn" onClick={install}>
+            התקנה
+          </button>
+        )}
+        <button type="button" className="cd-install-x" onClick={close} aria-label="לא עכשיו">
+          <Icon name="x" />
+        </button>
+      </div>
+    </section>
   )
 }
 

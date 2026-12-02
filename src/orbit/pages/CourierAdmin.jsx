@@ -40,7 +40,7 @@ export default function CourierAdmin({ close, notify }) {
     <FormModal title="השליחים" sub="מי מקבל הצעות, ומה הקישור האישי של כל אחד" icon="users" close={close} onSubmit={add} submitLabel="הוספת שליח">
       <div className="ca-list" style={{ gridColumn: '1 / -1' }}>
         {list === null && !err && <p className="tbl-muted">טוען…</p>}
-        {list?.length === 0 && <p className="tbl-muted">עוד אין שליחים. מוסיפים את אורן למטה.</p>}
+        {list?.length === 0 && <p className="tbl-muted">עוד אין שליחים. מוסיפים את אור למטה.</p>}
         {list?.map((c) => (
           <div key={c.id} className={`ca-row ${c.active ? '' : 'is-off'}`}>
             <div className="ca-who">

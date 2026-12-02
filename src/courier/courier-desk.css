@@ -1,20 +1,20 @@
-/* Oren's dashboard (/c/<token>): Ice Diamonds navy and gold on the courier-desk structure.
+/* Or's dashboard (/c/<token>): Or's own Rocket colours (navy and orange) on the courier-desk structure.
    Scoped under .cd so nothing here touches the office system. */
 .cd {
-  --cd-navy: #131c4a;
-  --cd-navy-2: #1d2a66;
-  --cd-gold: #d9b455;
-  --cd-gold-soft: #f6e4b0;
-  --cd-gold-ink: #7d5f17;
-  --cd-ink: #141a33;
+  --cd-navy: #0b1023;
+  --cd-navy-2: #1a2244;
+  --cd-gold: #f04800;
+  --cd-gold-soft: #ffe1d3;
+  --cd-gold-ink: #c23a00;
+  --cd-ink: #0b1023;
   --cd-muted: #5a6178;
   --cd-line: #e4e7f0;
-  --cd-page: #f4f5fa;
+  --cd-page: #f6f7fb;
   min-height: 100vh;
   padding: 1.3rem 1rem calc(6.5rem + env(safe-area-inset-bottom));
   background:
-    radial-gradient(40rem 22rem at 100% -5%, rgba(217, 180, 85, 0.16), transparent 70%),
-    radial-gradient(36rem 24rem at -10% 30%, rgba(29, 42, 102, 0.1), transparent 70%),
+    radial-gradient(40rem 22rem at 100% -5%, rgba(240, 72, 0, 0.16), transparent 70%),
+    radial-gradient(36rem 24rem at -10% 30%, rgba(26, 34, 68, 0.1), transparent 70%),
     var(--cd-page);
   color: var(--cd-ink);
 }
@@ -47,7 +47,7 @@
   margin-top: 0.6rem;
   padding: 0.3rem 0.75rem;
   border-radius: 999px;
-  background: rgba(217, 180, 85, 0.2);
+  background: rgba(240, 72, 0, 0.2);
   color: var(--cd-gold-ink);
   font-size: max(12px, 0.8rem);
   font-weight: 600;
@@ -66,7 +66,7 @@
   padding: 0.35rem;
   border-radius: 999px;
   background: #fff;
-  box-shadow: 0 1px 2px rgba(19, 28, 74, 0.06), 0 6px 18px rgba(19, 28, 74, 0.06);
+  box-shadow: 0 1px 2px rgba(11, 16, 35, 0.06), 0 6px 18px rgba(11, 16, 35, 0.06);
 }
 .cd-month b {
   font-size: 1.05rem;
@@ -99,9 +99,10 @@
   overflow: hidden;
   padding: 1.3rem 1.3rem 1.2rem;
   border-radius: 1.5rem;
-  background: linear-gradient(155deg, var(--cd-navy-2), var(--cd-navy) 60%, #0d1336);
+  /* Or's loud card is orange, like the "נשאר בכיס" card in his own system */
+  background: linear-gradient(155deg, #f06000, #f04800 55%, #c93a00);
   color: #fff;
-  box-shadow: 0 14px 34px rgba(19, 28, 74, 0.28);
+  box-shadow: 0 14px 34px rgba(240, 72, 0, 0.3);
 }
 .cd-hero::after,
 .cd .cp-hero::after {
@@ -111,7 +112,7 @@
   inset-inline-start: -25%;
   width: 70%;
   height: 120%;
-  background: radial-gradient(closest-side, rgba(217, 180, 85, 0.22), transparent);
+  background: radial-gradient(closest-side, rgba(255, 255, 255, 0.2), transparent);
   pointer-events: none;
 }
 .cd-hero {
@@ -121,7 +122,8 @@
 }
 .cd-hero-label {
   font-weight: 600;
-  color: var(--cd-gold-soft);
+  color: #fff;
+  opacity: 0.92;
 }
 .cd-hero-num {
   min-height: 2.9rem;
@@ -139,11 +141,10 @@
   font-size: max(12px, 0.85rem);
   font-weight: 600;
 }
-.cd-delta.is-up {
-  color: #9be3b8;
-}
+.cd-delta.is-up,
 .cd-delta.is-down {
-  color: #ffc2b8;
+  background: rgba(11, 16, 35, 0.28);
+  color: #fff;
 }
 .cd-hero-strip {
   display: grid;
@@ -151,7 +152,7 @@
   gap: 0.5rem;
   margin-top: 0.8rem;
   padding-top: 0.9rem;
-  border-top: 1px solid rgba(246, 228, 176, 0.18);
+  border-top: 1px solid rgba(255, 255, 255, 0.25);
 }
 .cd-hero-strip span {
   display: flex;
@@ -164,7 +165,7 @@
 .cd-hero-strip small,
 .cd-hero-foot {
   font-size: max(12px, 0.8rem);
-  color: rgba(255, 255, 255, 0.75);
+  color: rgba(255, 255, 255, 0.88);
 }
 .cd-hero-foot {
   margin-top: 0.6rem;
@@ -175,7 +176,7 @@
   padding: 1.1rem 1.1rem 1.2rem;
   border-radius: 1.4rem;
   background: #fff;
-  box-shadow: 0 1px 2px rgba(19, 28, 74, 0.05), 0 8px 24px rgba(19, 28, 74, 0.06);
+  box-shadow: 0 1px 2px rgba(11, 16, 35, 0.05), 0 8px 24px rgba(11, 16, 35, 0.06);
 }
 .cd-h {
   margin: 0 0 0.9rem;
@@ -221,7 +222,7 @@
   max-width: 2.4rem;
   height: var(--h);
   border-radius: 0.6rem 0.6rem 0.3rem 0.3rem;
-  background: rgba(29, 42, 102, 0.16);
+  background: rgba(26, 34, 68, 0.16);
   transform-origin: bottom;
   animation: cdGrow 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
   animation-delay: calc(var(--i) * 60ms);
@@ -305,7 +306,7 @@
   margin-top: 0.15rem;
   padding: 0.1rem 0.55rem;
   border-radius: 999px;
-  background: rgba(217, 180, 85, 0.2);
+  background: rgba(240, 72, 0, 0.2);
   font-weight: 600;
   color: var(--cd-gold-ink);
 }
@@ -328,10 +329,10 @@
   margin-inline: auto;
   padding: 0.4rem;
   border-radius: 1.4rem;
-  background: rgba(19, 28, 74, 0.86);
+  background: rgba(11, 16, 35, 0.86);
   -webkit-backdrop-filter: saturate(1.4) blur(14px);
   backdrop-filter: saturate(1.4) blur(14px);
-  box-shadow: 0 14px 34px rgba(19, 28, 74, 0.3), inset 0 0 0 1px rgba(246, 228, 176, 0.12);
+  box-shadow: 0 14px 34px rgba(11, 16, 35, 0.3), inset 0 0 0 1px rgba(255, 225, 211, 0.12);
 }
 .cd-bar button {
   display: flex;
@@ -351,7 +352,7 @@
   transition: background 0.25s cubic-bezier(0.22, 1, 0.36, 1), color 0.25s;
 }
 .cd-bar button.is-on {
-  background: rgba(246, 228, 176, 0.14);
+  background: rgba(255, 225, 211, 0.14);
   color: var(--cd-gold-soft);
 }
 .cd-bar-ic {
@@ -408,25 +409,25 @@
 .cd .cp-row {
   border-radius: 1.4rem;
   background: #fff;
-  box-shadow: 0 1px 2px rgba(19, 28, 74, 0.05), 0 8px 24px rgba(19, 28, 74, 0.06);
+  box-shadow: 0 1px 2px rgba(11, 16, 35, 0.05), 0 8px 24px rgba(11, 16, 35, 0.06);
 }
 .cd .cp-round {
-  background: rgba(29, 42, 102, 0.08);
+  background: rgba(26, 34, 68, 0.08);
   color: var(--cd-navy);
 }
 .cd .cp-row small.is-wait {
   color: var(--cd-navy);
 }
 .cd :focus-visible {
-  outline: 3px solid rgba(217, 180, 85, 0.75);
+  outline: 3px solid rgba(240, 72, 0, 0.75);
   outline-offset: 2px;
 }
 .cd .pill--teal {
-  background: rgba(29, 42, 102, 0.08);
+  background: rgba(26, 34, 68, 0.08);
   color: var(--cd-navy);
 }
 .cd .pill--purple {
-  background: rgba(217, 180, 85, 0.22);
+  background: rgba(240, 72, 0, 0.22);
   color: var(--cd-gold-ink);
 }
 
@@ -438,7 +439,7 @@
   margin: 0;
   padding: 0.85rem 1rem;
   border-radius: 1.1rem;
-  background: rgba(29, 42, 102, 0.06);
+  background: rgba(26, 34, 68, 0.06);
   color: var(--cd-navy);
   font-size: max(14px, 0.95rem);
   font-weight: 600;
@@ -448,4 +449,65 @@
   flex: none;
   width: 1.15rem;
   height: 1.15rem;
+}
+
+/* "put me on your home screen" card */
+.cd-install {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 1.2rem;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(11, 16, 35, 0.05), 0 8px 24px rgba(11, 16, 35, 0.06);
+}
+.cd-install img {
+  flex: none;
+  border-radius: 0.8rem;
+}
+.cd-install > div:nth-child(2) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+.cd-install b {
+  color: var(--cd-navy);
+}
+.cd-install span {
+  font-size: max(13px, 0.85rem);
+  color: var(--cd-muted);
+}
+.cd-install-act {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.cd-install-btn {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--cd-gold);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.cd-install-x {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--cd-muted);
+  cursor: pointer;
+}
+.cd-install-x svg {
+  width: 1.1rem;
+  height: 1.1rem;
 }

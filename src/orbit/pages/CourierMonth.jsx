@@ -58,7 +58,7 @@ export default function CourierMonth({ activeMonthId, monthYear, monthNumber, mo
 
   if (rows === null) return <p className="empty">טוען…</p>
   if (!couriers.length)
-    return <Empty icon="truck" title={`אין עדיין משלוחים של שליח פרטי ב${monthLabel || 'חודש הזה'}`} text="כל משלוח שאורן או רובי מסרו נכנס לכאן לבד." />
+    return <Empty icon="truck" title={`אין עדיין משלוחים של שליח פרטי ב${monthLabel || 'חודש הזה'}`} text="כל משלוח שאור או שליח מטעמו מסרו נכנס לכאן לבד." />
 
   const exportCsv = () => {
     downloadCsv(`משלוחים של ${cur.name} ${monthLabel || ''}.csv`, [

@@ -1,7 +1,6 @@
-/* A courier's personal page (opens from his link /c/<token>, no login, phone first). Same page for both:
-   - Oren (courier): picks up and delivers himself.
-   - Robi (dispatcher): sends one of his couriers, so he first gives the courier's phone; he can also mark
-     picked up / delivered when his courier did not.
+/* A courier's personal page (opens from his link /c/<token>, no login, phone first).
+   - Or (courier): his own view-only dashboard (CourierDesk), installable on his phone like an app.
+   - A dispatcher (kind 'dispatcher', not used today): the simple page below.
    Tabs: היום (what is open now), מזומן (cash still with him, "I handed it to Eliav"), החודש שלי (what he finished).
    One accent card per tab carries the number that matters; everything else stays quiet.
    Right now this is a preview on sample data only; the live link is wired with the courier service. */
@@ -9,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Icon from '../orbit/Icon'
 import { Pill, Segmented } from '../orbit/kit'
 import { ils } from '../orbit/lib'
-import { dbService } from '../lib/supabase'
+import { getCourierPage, getCourierPageMonth } from './api'
 import CourierDesk from './CourierDesk'
 
 const n0 = (v) => Number(v) || 0
@@ -27,14 +26,38 @@ const tel = (phone) => `tel:${String(phone).replace(/[^0-9+]/g, '')}`
 const phoneOk = (p) => /^05\d{8}$/.test(String(p).replace(/\D/g, ''))
 const today = () => new Date().toLocaleDateString('sv-SE')
 
+/** Tags that let the page install on the home screen like an app (Android: manifest; iPhone: apple tags). */
+function useInstallable(token, name) {
+  useEffect(() => {
+    if (!name) return undefined
+    document.title = `המשלוחים של ${name}`
+    const added = []
+    const tag = (el, attrs) => {
+      const n = document.createElement(el)
+      Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v))
+      document.head.appendChild(n)
+      added.push(n)
+    }
+    tag('link', { rel: 'manifest', href: `/api/courier?a=manifest&t=${encodeURIComponent(token)}` })
+    tag('link', { rel: 'apple-touch-icon', href: '/courier/apple-touch-icon.png' })
+    tag('meta', { name: 'theme-color', content: '#0b1023' })
+    tag('meta', { name: 'apple-mobile-web-app-capable', content: 'yes' })
+    tag('meta', { name: 'mobile-web-app-capable', content: 'yes' })
+    tag('meta', { name: 'apple-mobile-web-app-title', content: 'משלוחים' })
+    tag('meta', { name: 'apple-mobile-web-app-status-bar-style', content: 'default' })
+    return () => added.forEach((n) => n.remove())
+  }, [token, name])
+}
+
 export default function CourierPage({ token }) {
   const [data, setData] = useState(undefined)
   const [tab, setTab] = useState('today')
   const [active, setActive] = useState([])
   const [done, setDone] = useState([]) // finished on this page today
   const [month, setMonth] = useState([])
+  useInstallable(token, data?.demo ? null : data?.courier?.name)
   useEffect(() => {
-    dbService.getCourierPage(token).then((d) => {
+    getCourierPage(token).then((d) => {
       setData(d)
       if (d) {
         setActive(d.active)
@@ -56,7 +79,7 @@ export default function CourierPage({ token }) {
     )
 
   const dispatcher = data.courier.kind === 'dispatcher'
-  // Oren (a regular courier) gets his own dashboard; Robi (a dispatcher) keeps the simple page below
+  // a regular courier (Or) gets his own dashboard; a dispatcher keeps the simple page below
   if (!dispatcher) return <CourierDesk token={token} data={data} />
   const cashJobs = [...done, ...month].filter((j) => n0(j.cash_collected) > 0 && !j.cash_arrived_at)
   const cashTotal = cashJobs.reduce((a, j) => a + n0(j.cash_collected), 0)

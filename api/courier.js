@@ -206,6 +206,33 @@ export async function GET(request) {
       if (!courier) return fail(404, 'הקישור לא פעיל')
       return pageGet(d, courier, url)
     }
+    if (a === 'manifest') {
+      // "add to home screen": the courier's page installs like an app and always opens on his own link
+      const token = url.searchParams.get('t') || ''
+      const courier = await courierByToken(db({ as: 'service' }), token)
+      if (!courier) return fail(404, 'הקישור לא פעיל')
+      const start = `/c/${token}`
+      return new Response(
+        JSON.stringify({
+          name: `המשלוחים של ${courier.name}`,
+          short_name: 'משלוחים',
+          lang: 'he',
+          dir: 'rtl',
+          id: start,
+          start_url: start,
+          scope: start,
+          display: 'standalone',
+          orientation: 'portrait',
+          background_color: '#f6f7fb',
+          theme_color: '#0b1023',
+          icons: [
+            { src: '/courier/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+            { src: '/courier/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+          ]
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'private, max-age=3600' } }
+      )
+    }
     if (a === 'couriers') {
       const denied = await requireMember(request)
       if (denied) return denied

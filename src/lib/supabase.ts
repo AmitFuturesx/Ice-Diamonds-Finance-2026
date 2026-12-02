@@ -179,7 +179,7 @@ export interface CourierRow {
   link: string | null; // the personal page, couriers only
 }
 const demoCouriers: CourierRow[] = [
-  { id: 'demo-oren', name: 'אורן', phone: '0500000000', kind: 'courier', priority: 1, active: true, link: typeof location !== 'undefined' ? `${location.origin}/c/demo` : null },
+  { id: 'demo-oren', name: 'אור', phone: '0500000000', kind: 'courier', priority: 1, active: true, link: typeof location !== 'undefined' ? `${location.origin}/c/demo` : null },
   { id: 'demo-robi', name: 'רובי', phone: '0500000000', kind: 'dispatcher', priority: 2, active: true, link: null }
 ];
 
@@ -627,7 +627,7 @@ export const dbService = {
     const last = new Date(now.getFullYear(), now.getMonth() - 1, 15); // the demo shows last month in full
     const label = last.toLocaleDateString('he-IL', { month: 'long', year: 'numeric' });
     const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
-    const name = robi ? 'רובי' : 'אורן';
+    const name = robi ? 'רובי' : 'אור';
     const base = { deal_id: 'demo', courier_id: robi ? 'demo-robi' : 'demo-oren', courier_name: name, stuck_reason: null, cash_collected: null, created_at: ago(90), runner_name: '', runner_phone: '' };
     const active: CourierJob[] = robi
       ? [
@@ -661,7 +661,7 @@ export const dbService = {
       }
     }
     if (token !== 'demo' && token !== 'demo-robi') return [];
-    const name = token === 'demo-robi' ? 'רובי' : 'אורן';
+    const name = token === 'demo-robi' ? 'רובי' : 'אור';
     return demoCourierMonth({ year, month_number }).filter((j) => j.courier_name === name);
   },
 
@@ -1102,10 +1102,10 @@ function demoCourierJobs(): CourierJob[] {
   const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
   const base = { deal_id: 'demo', courier_id: 'demo-oren', address: '', customer_phone: '050-0000000', note: '', cash_collected: null, stuck_reason: null } as const;
   return [
-    { ...base, id: 15, stage: 'offer', stage_at: ago(12), courier_name: 'אורן', price: null, city: 'חולון', customer_name: 'ישראל ישראלי', cash_due: 1499, created_at: ago(12) },
-    { ...base, id: 14, stage: 'offer', stage_at: ago(64), courier_name: 'אורן', price: null, city: 'פתח תקווה', customer_name: 'דנה כהן', cash_due: 0, created_at: ago(70), stuck_reason: 'השליח לא ענה על ההצעה שעה, להעביר לרובי' },
-    { ...base, id: 13, stage: 'assigned', stage_at: ago(25), courier_name: 'אורן', price: 70, city: 'גבעתיים', customer_name: 'משה לוי', cash_due: 0, created_at: ago(95) },
-    { ...base, id: 12, stage: 'picked', stage_at: ago(48), courier_name: 'אורן', price: 90, city: 'ראשון לציון', customer_name: 'רותם אברהם', cash_due: 2350, created_at: ago(180) },
+    { ...base, id: 15, stage: 'offer', stage_at: ago(12), courier_name: 'אור', price: null, city: 'חולון', customer_name: 'ישראל ישראלי', cash_due: 1499, created_at: ago(12) },
+    { ...base, id: 14, stage: 'offer', stage_at: ago(64), courier_name: 'אור', price: null, city: 'פתח תקווה', customer_name: 'דנה כהן', cash_due: 0, created_at: ago(70), stuck_reason: 'השליח לא ענה על ההצעה שעה' },
+    { ...base, id: 13, stage: 'assigned', stage_at: ago(25), courier_name: 'אור', price: 70, city: 'גבעתיים', customer_name: 'משה לוי', cash_due: 0, created_at: ago(95) },
+    { ...base, id: 12, stage: 'picked', stage_at: ago(48), courier_name: 'אור', price: 90, city: 'ראשון לציון', customer_name: 'רותם אברהם', cash_due: 2350, created_at: ago(180) },
     { ...base, id: 16, stage: 'assigned', stage_at: ago(6), courier_id: 'demo-robi', courier_name: 'רובי', courier_kind: 'dispatcher', price: 90, city: 'בת ים', customer_name: 'אורית נחום', cash_due: 1200, created_at: ago(30) },
     { ...base, id: 11, stage: 'assigned', stage_at: ago(25), courier_id: 'demo-robi', courier_name: 'רובי', courier_kind: 'dispatcher', runner_name: 'שלומי', price: 80, city: 'הרצליה', customer_name: 'גיל שמש', cash_due: 0, created_at: ago(60) }
   ];
@@ -1130,7 +1130,7 @@ function demoCourierMonth(month?: { year?: number; month_number?: number }): Cou
     const at = (h: number) => new Date(`${date}T${String(h).padStart(2, '0')}:${String((i * 7) % 60).padStart(2, '0')}:00`).toISOString();
     return {
       id: 100 + i, deal_id: 'demo', stage: 'delivered', stage_at: at(15), stuck_reason: null, courier_id: robi ? 'demo-robi' : 'demo-oren',
-      courier_name: robi ? 'רובי' : 'אורן', courier_kind: robi ? 'dispatcher' : 'courier', price: prices[i] + ((i + m) % 3 === 0 ? 10 : 0), city: cities[i], address: `הרצל ${10 + i}, ${cities[i]}`,
+      courier_name: robi ? 'רובי' : 'אור', courier_kind: robi ? 'dispatcher' : 'courier', price: prices[i] + ((i + m) % 3 === 0 ? 10 : 0), city: cities[i], address: `הרצל ${10 + i}, ${cities[i]}`,
       customer_name: names[i], customer_phone: '050-0000000', note: '', cash_due: cash[i], cash_collected: cash[i] ? (i === 13 ? cash[i] - 50 : cash[i]) : null, // one short count, to show the office alert
       cash_arrived_at: cash[i] && i < 9 ? at(18) : null, cash_handed_at: cash[i] && i < 12 ? at(17) : null,
       runner_name: robi ? runners[Math.floor(i / 3) % runners.length] : '', runner_phone: robi ? '052-0000000' : '',
