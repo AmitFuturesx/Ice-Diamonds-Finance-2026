@@ -19,8 +19,8 @@ import { db } from './_lib/staff.js'
 import { commanda, CommandaError } from './_lib/commanda.js'
 import { applyAnswer, israelDate, linkToken, newLinkNonce, normPhone, pageAction, personalLink, runTimers, same, startFromDeal } from './_lib/courier.js'
 
-const JOB_COLS = 'id,deal_id,stage,stage_at,stuck_reason,courier_id,price,city,address,customer_name,customer_phone,note,product,cash_due,cash_collected,cash_handed_at,cash_arrived_at,offered_at,approved_at,picked_at,delivered_at,delivery_id,created_at'
-const PAGE_COLS = 'id,stage,price,city,address,customer_name,customer_phone,note,cash_due,cash_collected,cash_handed_at,cash_arrived_at,picked_at,delivered_at'
+const JOB_COLS = 'id,deal_id,stage,stage_at,stuck_reason,courier_id,collector,runner_name,runner_phone,price,city,address,customer_name,customer_phone,note,product,cash_due,cash_collected,cash_handed_at,cash_arrived_at,offered_at,approved_at,picked_at,delivered_at,delivery_id,created_at'
+const PAGE_COLS = 'id,stage,collector,runner_name,runner_phone,price,city,address,customer_name,customer_phone,note,cash_due,cash_collected,cash_handed_at,cash_arrived_at,picked_at,delivered_at'
 const OPEN = '(offer,price,approval,assigned,picked,cash)'
 const ID_RE = /^\d{1,12}$/
 

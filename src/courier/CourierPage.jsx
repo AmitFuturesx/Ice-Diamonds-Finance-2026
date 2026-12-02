@@ -207,7 +207,14 @@ function JobCard({ j, dispatcher, readOnly, onChange, onFinish }) {
 
       {readOnly ? (
         <p className="cp-wa">
-          <Icon name="send" /> {picked ? 'כשמסרת, לוחצים "מסרתי" בהודעה בוואטסאפ' : 'כשאספת, לוחצים "אספתי" בהודעה בוואטסאפ'}
+          <Icon name="send" />{' '}
+          {j.collector === 'runner'
+            ? j.runner_phone
+              ? `השליח: ${j.runner_name || 'השליח'}, ${j.runner_phone}. הוא מסמן אצלו בוואטסאפ.`
+              : 'שליח אחר אוסף. שלח לנו בוואטסאפ את הטלפון שלו.'
+            : picked
+              ? 'כשמסרת, לוחצים "מסרתי" בהודעה בוואטסאפ'
+              : 'כשאספת, לוחצים "אספתי" בהודעה בוואטסאפ'}
         </p>
       ) : needRunner ? (
         <div className="cp-form">

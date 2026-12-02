@@ -586,7 +586,7 @@ export const dbService = {
     if (isLiveSupabase && supabaseClient) {
       const { data, error } = await supabaseClient
         .from('courier_jobs')
-        .select('id,deal_id,stage,stage_at,stuck_reason,courier_id,price,city,address,customer_name,customer_phone,note,cash_due,cash_collected,runner_name,runner_phone,created_at,couriers(name,kind)')
+        .select('id,deal_id,stage,stage_at,stuck_reason,courier_id,collector,price,city,address,customer_name,customer_phone,note,cash_due,cash_collected,runner_name,runner_phone,created_at,couriers(name,kind)')
         .not('stage', 'in', '(delivered,cancelled)')
         .order('id', { ascending: false });
       if (error) return [];
@@ -600,7 +600,7 @@ export const dbService = {
     if (isLiveSupabase && supabaseClient) {
       const { data, error } = await supabaseClient
         .from('courier_jobs')
-        .select('id,deal_id,stage,stage_at,stuck_reason,courier_id,price,city,address,customer_name,customer_phone,note,cash_due,cash_collected,cash_handed_at,cash_arrived_at,runner_name,runner_phone,picked_at,delivered_at,created_at,couriers(name,kind),deliveries!inner(month_id,date)')
+        .select('id,deal_id,stage,stage_at,stuck_reason,courier_id,collector,price,city,address,customer_name,customer_phone,note,cash_due,cash_collected,cash_handed_at,cash_arrived_at,runner_name,runner_phone,picked_at,delivered_at,created_at,couriers(name,kind),deliveries!inner(month_id,date)')
         .eq('stage', 'delivered')
         .eq('deliveries.month_id', monthId)
         .order('delivered_at', { ascending: true });

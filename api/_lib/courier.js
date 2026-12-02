@@ -70,6 +70,13 @@ export const newLinkNonce = () => randomBytes(18).toString('base64url')
 export const israelDate = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d)
 export const israelHour = (d = new Date()) => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jerusalem', hour: '2-digit', hour12: false }).format(d))
 
+/** The name in a shared contact card (vCard FN or JSON name), or "השליח". */
+export function contactName(text) {
+  const t = String(text ?? '')
+  const fn = t.match(/(?:^|\n)FN[^:\n]*:([^\n]+)/i)?.[1] || t.match(/"name"\s*:\s*"([^"]+)"/)?.[1] || ''
+  return clean(fn).slice(0, 40) || 'השליח'
+}
+
 /* ---------- reading a deal ---------- */
 
 const CF = {
@@ -131,7 +138,17 @@ export const isReadyForCourier = (j) => j.shipping === PRIVATE_COURIER && j.orde
  *   picked   courier_picked_v1          to courier   {{1}} job_id {{2}} city
  *   cash     courier_cash_v1            to courier   {{1}} job_id
  *   on_way   customer_on_way_v1         to customer  {{1}} to_name {{2}} courier_name {{3}} courier_phone
+ *   runner_ask      to Or        job_id city                     "what is the courier's phone?"
+ *   runner_job      to runner    job_id city address customer_name customer_phone delivery_note cash_line   (אספתי)
+ *   owner_alert     to Eliav     job_id city reason customer_name
+ * Or (Dec 2026) is courier and dispatcher: he collects himself, or names another courier who gets the
+ * runner messages; picked and cash then go to that courier's phone.
+ * Amit (Wolt style): the customer is never part of the process. He only gets "on_way" when the parcel is
+ * picked up (with the courier's name and phone); the courier himself marks it delivered.
  */
+const isRunner = (job) => job.collector === 'runner'
+/** Who carries the parcel: Or himself, or the courier he sent. */
+const carrier = (job, courier) => (isRunner(job) && job.runner_phone ? { name: job.runner_name || 'השליח', phone: job.runner_phone } : { name: courier.name, phone: courier.phone })
 export function messageFields(type, { job, courier, link, ownerPhone }) {
   // each type has its own Commanda object (MESSAGE_OBJECTS) holding exactly these fields; send no others
   const base = { job_id: String(job.id) }
@@ -140,10 +157,25 @@ export function messageFields(type, { job, courier, link, ownerPhone }) {
     case 'offer':
       return { ...forCourier, to_name: courier.name, city: job.city || 'לא צוין', cash_line: cashLine(job.cash_due) }
     case 'price':
-    case 'picked':
+    case 'runner_ask':
       return { ...forCourier, city: job.city || 'לא צוין' }
+    case 'picked':
+      return { ...base, to_phone: carrier(job, courier).phone, city: job.city || 'לא צוין' }
     case 'cash':
-      return forCourier
+      return { ...base, to_phone: carrier(job, courier).phone }
+    case 'runner_job':
+      return {
+        ...base,
+        to_phone: job.runner_phone,
+        city: job.city || 'לא צוין',
+        address: job.address || job.city || 'לא צוין',
+        customer_name: job.customer_name || 'לא צוין',
+        customer_phone: job.customer_phone || 'לא צוין',
+        delivery_note: job.note || NO_NOTE,
+        cash_line: cashLine(job.cash_due)
+      }
+    case 'owner_alert':
+      return { ...base, to_phone: ownerPhone, city: job.city || 'לא צוין', reason: clean(job.stuck_reason) || 'צריך לבדוק', customer_name: job.customer_name || 'לא צוין' }
     case 'approval':
       return {
         ...base,
@@ -165,7 +197,7 @@ export function messageFields(type, { job, courier, link, ownerPhone }) {
         personal_link: link || 'הקישור יישלח בנפרד'
       }
     case 'on_way':
-      return { ...base, to_phone: job.customer_phone, to_name: clean(job.customer_name).split(' ')[0] || 'לקוח יקר', courier_name: courier.name, courier_phone: courier.phone }
+      return { ...base, to_phone: job.customer_phone, to_name: clean(job.customer_name).split(' ')[0] || 'לקוח יקר', courier_name: carrier(job, courier).name, courier_phone: carrier(job, courier).phone }
     default:
       throw new Error(`unknown message type ${type}`)
   }
@@ -186,8 +218,10 @@ export function decide(job, msgType, answer) {
   switch (job.stage) {
     case 'offer':
       if (msgType !== 'offer') break
-      if (is('לוקח')) return { to: 'price', send: ['price'], event: 'took' }
-      if (is('לא מתאים')) return { to: 'offer', patch: { stuck_reason: 'השליח לא לקח את המשלוח, להעביר לרובי' }, send: [], event: 'declined' }
+      // Or never declines: he either collects himself or sends another courier
+      if (is('אני אוסף') || is('לוקח')) return { to: 'price', patch: { collector: 'self' }, send: ['price'], event: 'took' }
+      if (is('שליח אחר אוסף')) return { to: 'price', patch: { collector: 'runner' }, send: ['price'], event: 'took_runner' }
+      if (is('לא מתאים')) return { to: 'offer', patch: { stuck_reason: 'השליח לא לקח את המשלוח, צריך לטפל' }, send: [], event: 'declined' }
       // he answered the offer with a price straight away
       if (amount != null && amount > 0) return { to: 'approval', patch: { price: amount }, send: ['approval'], event: 'price' }
       return { ignore: 'unclear' }
@@ -199,17 +233,25 @@ export function decide(job, msgType, answer) {
       return { to: 'price', send: ['price'], event: 'price_unclear' }
     case 'approval':
       if (msgType !== 'approval') break
-      if (is('מאשר')) return { to: 'assigned', patch: { approved_at: true }, send: ['assigned'], event: 'approved', deal: 'assigned' }
+      if (is('מאשר')) return { to: 'assigned', patch: { approved_at: true }, send: [isRunner(job) ? 'runner_ask' : 'assigned'], event: 'approved', deal: 'assigned' }
       if (is('דוחה')) return { to: 'approval', patch: { stuck_reason: 'אליאב לא אישר את המחיר, צריך לטפל ידנית' }, send: [], event: 'rejected' }
       return { ignore: 'unclear' }
     case 'assigned':
-      if (msgType !== 'assigned') break
+      if (msgType === 'runner_ask' && isRunner(job)) {
+        // Or sends the courier's phone (a number or a contact card); a different number later replaces him
+        const phone = normPhone(answer)
+        if (!phone) return { to: 'assigned', send: ['runner_ask'], event: 'runner_unclear' }
+        if (phone === job.runner_phone) return { ignore: 'same_runner' }
+        return { to: 'assigned', patch: { runner_phone: phone, runner_name: contactName(answer) }, send: ['runner_job'], event: job.runner_phone ? 'runner_replaced' : 'runner_set' }
+      }
+      if (msgType !== (isRunner(job) ? 'runner_job' : 'assigned')) break
       if (is('אספתי')) return { to: 'picked', patch: { picked_at: true }, send: ['picked', 'on_way'], event: 'picked', deal: 'picked' }
       return { ignore: 'unclear' }
     case 'picked':
       if (msgType !== 'picked') break
       if (is('מסרתי')) {
-        if (Number(job.cash_due) > 0) return { to: 'cash', patch: { delivered_at: true }, send: ['cash'], event: 'delivered' }
+        // Amit: every "מסרתי" updates Commanda at once, cash or no cash; the amount is asked after
+        if (Number(job.cash_due) > 0) return { to: 'cash', patch: { delivered_at: true }, send: ['cash'], event: 'delivered', deal: 'delivered' }
         return { to: 'delivered', patch: { delivered_at: true }, send: [], event: 'delivered', finish: true }
       }
       return { ignore: 'unclear' }
@@ -254,7 +296,14 @@ async function send(deps, type, job, courier) {
     await deps.store.addEvent(job.id, 'send_skipped', { type, reason: 'no_phone' })
     return
   }
-  await deps.commanda.createMessage(type, `${type} #${job.id}`, fields)
+  try {
+    await deps.commanda.createMessage(type, `${type} #${job.id}`, fields)
+  } catch (err) {
+    // a message type whose Commanda object is not set up yet must not break the step itself
+    if (err?.code !== 'UNKNOWN_TYPE') throw err
+    await deps.store.addEvent(job.id, 'send_skipped', { type, reason: 'no_commanda_object' })
+    return
+  }
   await deps.store.addEvent(job.id, 'sent', { type, test: Boolean(e.testPhone) })
 }
 
@@ -294,7 +343,7 @@ async function finish(deps, job, courier) {
     route_to: job.city || 'לא צוין',
     price: Number(job.price) || 0,
     vat_rate: 0,
-    notes: `${courier.name}, משלוח מס׳ ${job.id}${job.customer_name ? `, ${job.customer_name}` : ''}`
+    notes: `${courier.name}${isRunner(job) ? ` (שליח: ${job.runner_name || job.runner_phone || 'חיצוני'})` : ''}, משלוח מס׳ ${job.id}${job.customer_name ? `, ${job.customer_name}` : ''}`
   })
   if (row?.id) await deps.store.patch(job.id, { delivery_id: row.id })
   await deps.store.addEvent(job.id, 'recorded', { delivery_id: row?.id || null })
@@ -312,7 +361,8 @@ export async function applyAnswer(deps, jobId, msgType, answer, source = 'whatsa
     // only the person the message went to can answer it (Oren cannot approve his own price)
     const e = deps.env || env()
     const courier = await deps.store.getCourier(job.courier_id)
-    const expected = e.testPhone || (msgType === 'approval' ? e.ownerPhone : courier?.phone)
+    const fromCarrier = isRunner(job) && (msgType === 'runner_job' || msgType === 'picked' || msgType === 'cash')
+    const expected = e.testPhone || (msgType === 'approval' ? e.ownerPhone : fromCarrier ? job.runner_phone : courier?.phone)
     if (!expected || normPhone(from) !== expected) {
       await deps.store.addEvent(job.id, 'wrong_sender', { msgType })
       return { ok: true, stage: job.stage, ignored: 'wrong_sender' }
@@ -337,7 +387,8 @@ export async function applyAnswer(deps, jobId, msgType, answer, source = 'whatsa
   if (d.deal) await writeDeal(deps, d.deal, moved, courier)
   if (d.finish) {
     await finish(deps, moved, courier)
-    await writeDeal(deps, 'delivered', moved, courier)
+    // after the cash answer the deal already says delivered (it was written at "מסרתי")
+    if (job.stage !== 'cash') await writeDeal(deps, 'delivered', moved, courier)
   }
   return { ok: true, stage: d.to }
 }
@@ -363,18 +414,19 @@ export async function startFromDeal(deps, dealId) {
 const minutesSince = (iso, now) => (now - new Date(iso).getTime()) / 60000
 /** Amit: a reminder every half hour while we wait for an answer. Nobody is marked "stuck" for being slow. */
 export const REMIND_EVERY = 30
-/** Amit: Oren has about an hour to answer the offer, then it goes to Robi (by hand until stage 2). */
+/** The courier has about an hour to answer the offer; then the office is told (and Eliav gets a WhatsApp). */
 export const OFFER_LIMIT = 60
 /** Stages that wait for an answer, and which message is sent again as the reminder. */
 const WAITING = { offer: 'offer', price: 'price', approval: 'approval', picked: 'picked', cash: 'cash' }
+const waitingFor = (job) => (job.stage === 'assigned' ? (isRunner(job) && !job.runner_phone ? 'runner_ask' : null) : WAITING[job.stage])
 
 /** What the clock says about one open job. Pure. Returns null or { remind?, attention? }. */
 export function timerFor(job, events, now = Date.now()) {
   if (job.stuck_reason) return null // already waiting for the office
-  const type = WAITING[job.stage]
+  const type = waitingFor(job)
   if (!type) return null
   const age = minutesSince(job.stage_at, now)
-  if (job.stage === 'offer' && age >= OFFER_LIMIT) return { attention: 'השליח לא ענה על ההצעה שעה, להעביר לרובי' }
+  if (job.stage === 'offer' && age >= OFFER_LIMIT) return { attention: 'השליח לא ענה על ההצעה שעה', alert: true }
   const since = new Date(job.stage_at).getTime()
   const sent = events.filter((e) => e.kind === 'reminder' && e.detail?.stage === job.stage && new Date(e.at).getTime() >= since).length
   return age >= REMIND_EVERY * (sent + 1) ? { remind: type } : null
@@ -390,6 +442,7 @@ export async function runTimers(deps, now = Date.now()) {
     if (t.attention) {
       await deps.store.patch(job.id, { stuck_reason: t.attention })
       await deps.store.addEvent(job.id, 'attention', { reason: t.attention })
+      if (t.alert) await send(deps, 'owner_alert', { ...job, stuck_reason: t.attention }, await deps.store.getCourier(job.courier_id))
       attention++
     } else if (t.remind) {
       await send(deps, t.remind, job, await deps.store.getCourier(job.courier_id))

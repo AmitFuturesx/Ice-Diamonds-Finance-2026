@@ -16,7 +16,11 @@ export const MESSAGE_OBJECTS = {
   assigned: 'shlychym_shybvtz', // שליחים: שיבוץ
   picked: 'shlychym_nasf', // שליחים: נאסף
   cash: 'shlychym_mzvmn', // שליחים: מזומן
-  on_way: 'shlychym_llkvch' // שליחים: ללקוח
+  on_way: 'shlychym_llkvch', // שליחים: ללקוח
+  // Or (Dec 2026): he collects himself or sends another courier
+  runner_ask: 'shlychym_tlpvn_shlych', // שליחים: טלפון שליח (to Or: the other courier's phone?)
+  runner_job: 'shlychym_shlych_chytzvny', // שליחים: שליח חיצוני (to that courier, with אספתי)
+  owner_alert: 'shlychym_htrah_lalyab' // שליחים: התראה לאליאב
 }
 
 export class CommandaError extends Error {

@@ -9,9 +9,9 @@ export const STAGES = {
   offer: { label: 'ממתין לשליח', tone: 'grey', line: (j) => `נשלחה הצעה ל${who(j)}` },
   price: { label: 'ממתין לשליח', tone: 'grey', line: (j) => `${who(j)} לקח, מחכים למחיר` },
   approval: { label: 'ממתין לאישור מחיר', tone: 'orange', line: (j) => `${who(j)} ביקש ${ils(Number(j.price) || 0)}, מחכה לאליאב` },
-  assigned: { label: 'שובץ', tone: 'teal', line: (j) => (j.courier_kind === 'dispatcher' ? (j.runner_name ? `${j.runner_name} (של ${who(j)}) בדרך לחנות` : `מחכים ש${who(j)} ישלח שליח`) : `${who(j)} בדרך לחנות`) },
+  assigned: { label: 'שובץ', tone: 'teal', line: (j) => (j.collector === 'runner' || j.courier_kind === 'dispatcher' ? (j.runner_phone ? `${j.runner_name || 'השליח'} (של ${who(j)}) בדרך לחנות` : `מחכים ש${who(j)} ישלח טלפון של שליח`) : `${who(j)} בדרך לחנות`) },
   picked: { label: 'נאסף', tone: 'purple', line: (j) => `${j.runner_name || who(j)} בדרך ללקוח` },
-  cash: { label: 'נמסר', tone: 'green', line: (j) => `מחכים ש${who(j)} יכתוב כמה מזומן גבה` }
+  cash: { label: 'נמסר', tone: 'green', line: (j) => `מחכים ש${j.collector === 'runner' && j.runner_phone ? j.runner_name || 'השליח' : who(j)} יכתוב כמה מזומן גבה` }
 }
 
 /** "לפני 12 דקות", "לפני שעתיים" */

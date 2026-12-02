@@ -2,7 +2,7 @@
    issue a new link (the old one stops working at once), pause or resume. Nobody is deleted. */
 import { useEffect, useState } from 'react'
 import Icon from '../Icon'
-import { Chips, Field, FormModal, Pill } from '../kit'
+import { Field, FormModal, Pill } from '../kit'
 import { dbService } from '../../lib/supabase'
 
 const showPhone = (p) => (/^05\d{8}$/.test(p) ? `${p.slice(0, 3)}-${p.slice(3)}` : p)
@@ -87,21 +87,12 @@ export default function CourierAdmin({ close, notify }) {
         ))}
       </div>
       <Field label="שם">
-        <input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="לדוגמה: אורן" />
+        <input value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="לדוגמה: אור" />
       </Field>
       <Field label="נייד">
         <input inputMode="tel" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} placeholder="05X-XXXXXXX" />
       </Field>
-      <Field label="סוג" full>
-        <Chips
-          value={v.kind}
-          onChange={(kind) => setV({ ...v, kind })}
-          options={[
-            { id: 'courier', label: 'שליח (אוסף ומוסר בעצמו)' },
-            { id: 'dispatcher', label: 'סדרן (שולח שליחים)' }
-          ]}
-        />
-      </Field>
+      {/* Amit (Dec 2026): one courier, Or. He picks "שליח אחר אוסף" per delivery, so there is no type to choose here; every new courier is kind 'courier'. */}
       {err && (
         <p className="ca-err" role="alert" style={{ gridColumn: '1 / -1' }}>
           {err}

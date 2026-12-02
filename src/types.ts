@@ -111,7 +111,8 @@ export interface CourierJob {
   courier_kind?: 'courier' | 'dispatcher';
   cash_arrived_at?: string | null; // Eliav confirmed the cash arrived
   cash_handed_at?: string | null; // the courier says he handed the cash over
-  runner_name?: string; // the courier Robi sent
+  collector?: 'self' | 'runner'; // Or collects himself, or another courier (runner) whose phone he sent
+  runner_name?: string; // the courier Or sent
   runner_phone?: string;
   picked_at?: string | null;
   delivered_at?: string | null;

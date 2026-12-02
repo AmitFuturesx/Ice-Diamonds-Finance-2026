@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { applyAnswer, dealToJob, decide, israelDate, linkToken, messageFields, normPhone, parseAmount, runTimers, startFromDeal, timerFor } from '../api/_lib/courier.js'
+import { MESSAGE_OBJECTS } from '../api/_lib/commanda.js'
 
 const TEST = '0500000001'
 const OWNER = '0500000002'
@@ -180,7 +181,8 @@ test('timers: a reminder every half hour, nobody is "stuck" for being slow', asy
   assert.deepEqual(timerFor({ ...job, stage_at: ago(now, 61) }, [reminder(now, 30, 'price')], now), { remind: 'price' }, 'and again')
   // hours of silence in any later stage still only remind
   for (const stage of ['approval', 'picked', 'cash']) {
-    const t = timerFor({ ...job, stage, stage_at: ago(now, 300) }, [1, 2, 3].map((i) => reminder(now, 300 - i * 30, stage)), now)
+    const evs = [1, 2, 3].map((i) => reminder(now, 300 - i * 30, stage))
+    const t = timerFor({ ...job, stage, stage_at: ago(now, 300) }, evs, now)
     assert.deepEqual(t, { remind: stage }, stage)
   }
   assert.equal(timerFor({ ...job, stage: 'assigned', stage_at: ago(now, 300) }, [], now), null, 'no reminders before pickup')
@@ -189,7 +191,7 @@ test('timers: a reminder every half hour, nobody is "stuck" for being slow', asy
   // the offer: one reminder at half an hour, at an hour it goes to Robi
   const offer = { ...job, stage: 'offer' }
   assert.deepEqual(timerFor({ ...offer, stage_at: ago(now, 31) }, [], now), { remind: 'offer' })
-  assert.match(timerFor({ ...offer, stage_at: ago(now, 61) }, [reminder(now, 30, 'offer')], now).attention, /להעביר לרובי/)
+  assert.match(timerFor({ ...offer, stage_at: ago(now, 61) }, [reminder(now, 30, 'offer')], now).attention, /לא ענה על ההצעה שעה/)
 
   const w = world()
   await startFromDeal(w.deps, 'deal-1')
@@ -201,8 +203,10 @@ test('timers: a reminder every half hour, nobody is "stuck" for being slow', asy
   assert.deepEqual(w.sent.map((m) => m.msg_type), ['offer', 'offer'], 'the reminder is the same offer again')
   const r3 = await runTimers(w.deps, now + 30 * 60000)
   assert.equal(r3.attention, 1)
-  assert.match(w.jobs.get(1).stuck_reason, /להעביר לרובי/)
-  assert.equal(w.sent.length, 2, 'nothing more goes to Oren after the hour')
+  assert.match(w.jobs.get(1).stuck_reason, /לא ענה על ההצעה שעה/)
+  assert.deepEqual(w.sent.map((m) => m.msg_type), ['offer', 'offer', 'owner_alert'], 'after the hour: one alert to Eliav, nothing more to the courier')
+  assert.equal(w.sent[2].to_phone, TEST, 'test mode: the alert too goes to the test phone')
+  assert.match(w.sent[2].reason, /שעה/)
 })
 
 test('Commanda deal: only "מצב הזמנה", only when switched on', async () => {
@@ -211,9 +215,19 @@ test('Commanda deal: only "מצב הזמנה", only when switched on', async () 
   for (const [t, a] of [['offer', 'לוקח'], ['price', '70'], ['approval', 'מאשר'], ['assigned', 'אספתי']]) await applyAnswer(w.deps, 1, t, a, 'whatsapp', TEST)
   assert.deepEqual(w.dealWrites, [{ id: 'deal-1', fields: { production_status: 'הזמנה נשלחה לשליח הפרטי' } }])
   await applyAnswer(w.deps, 1, 'picked', 'מסרתי', 'whatsapp', TEST)
+  assert.deepEqual(w.dealWrites[1], { id: 'deal-1', fields: { production_status: 'ההזמנה נמסרה' } }, 'delivered is written at "מסרתי", before the cash amount')
   await applyAnswer(w.deps, 1, 'cash', '1499', 'whatsapp', TEST)
-  assert.deepEqual(w.dealWrites[1], { id: 'deal-1', fields: { production_status: 'ההזמנה נמסרה' } })
-  assert.equal(w.dealWrites.length, 2, 'nothing else is written to the deal')
+  assert.equal(w.dealWrites.length, 2, 'the cash answer does not write it again')
+})
+
+test('Commanda deal: paid by card (no cash), "מסרתי" closes it and writes delivered once', async () => {
+  const w = world({ env: { writeDeals: true } })
+  w.deal.custom_fields.payment_status = 'שולם'
+  await startFromDeal(w.deps, 'deal-1')
+  for (const [t, a] of [['offer', 'אני אוסף'], ['price', '70'], ['approval', 'מאשר'], ['assigned', 'אספתי']]) await applyAnswer(w.deps, 1, t, a, 'whatsapp', TEST)
+  assert.equal((await applyAnswer(w.deps, 1, 'picked', 'מסרתי', 'whatsapp', TEST)).stage, 'delivered')
+  assert.deepEqual(w.dealWrites.map((x) => x.fields.production_status), ['הזמנה נשלחה לשליח הפרטי', 'ההזמנה נמסרה'])
+  assert.ok(!w.sent.some((m) => m.msg_type === 'cash'), 'no cash question when nothing to collect')
 })
 
 test('each message sends exactly the fields its Commanda object has', () => {
@@ -224,11 +238,79 @@ test('each message sends exactly the fields its Commanda object has', () => {
     assigned: ['to_phone', 'job_id', 'customer_name', 'customer_phone', 'address', 'delivery_note', 'cash_line', 'personal_link'],
     picked: ['to_phone', 'job_id', 'city'],
     cash: ['to_phone', 'job_id'],
-    on_way: ['to_phone', 'job_id', 'to_name', 'courier_name', 'courier_phone']
+    on_way: ['to_phone', 'job_id', 'to_name', 'courier_name', 'courier_phone'],
+    // the three objects created Dec 2 for Or: שליחים: טלפון שליח / שליח חיצוני / התראה לאליאב
+    runner_ask: ['to_phone', 'job_id', 'city'],
+    runner_job: ['to_phone', 'job_id', 'city', 'address', 'customer_name', 'customer_phone', 'delivery_note', 'cash_line'],
+    owner_alert: ['to_phone', 'job_id', 'city', 'reason', 'customer_name']
   }
-  const job = { id: 9, city: 'חולון', price: 80, customer_name: 'ישראל ישראלי', customer_phone: '0500000009', address: 'הרצל 1', note: '', cash_due: 0, product: 'צמיד' }
+  const job = { id: 9, city: 'חולון', price: 80, customer_name: 'ישראל ישראלי', customer_phone: '0500000009', address: 'הרצל 1', note: '', cash_due: 0, product: 'צמיד', collector: 'runner', runner_phone: '0520000011', stuck_reason: 'בדיקה' }
+  assert.deepEqual(Object.keys(MESSAGE_OBJECTS).sort(), Object.keys(OBJECT_FIELDS).sort(), 'every message type has a Commanda object')
   for (const [type, fields] of Object.entries(OBJECT_FIELDS)) {
     const f = messageFields(type, { job, courier: OREN, link: 'https://x.test/c/a', ownerPhone: OWNER })
     assert.deepEqual(Object.keys(f).sort(), [...fields].sort(), type)
   }
+})
+
+test('Or sends another courier: phone from a contact card, the courier gets the job, picked and cash go to him', async () => {
+  const w = world({ env: { testPhone: '' } })
+  await startFromDeal(w.deps, 'deal-1')
+  const or = (t, a) => applyAnswer(w.deps, 1, t, a, 'whatsapp', OREN.phone)
+  assert.equal((await or('offer', 'שליח אחר אוסף')).stage, 'price')
+  assert.equal(w.jobs.get(1).collector, 'runner')
+  await or('price', '70')
+  assert.equal((await applyAnswer(w.deps, 1, 'approval', 'מאשר', 'whatsapp', OWNER)).stage, 'assigned')
+  assert.equal(w.sent.at(-1).msg_type, 'runner_ask', 'Or is asked for the courier phone, not sent the pickup details')
+  assert.equal(w.sent.at(-1).to_phone, OREN.phone)
+
+  // not a phone: asked again
+  await or('runner_ask', 'עוד רגע')
+  assert.equal(w.sent.at(-1).msg_type, 'runner_ask')
+  // a shared contact card
+  await or('runner_ask', 'BEGIN:VCARD\nVERSION:3.0\nFN:שלומי שליחויות\nTEL;TYPE=CELL:+972 52-000-0011\nEND:VCARD')
+  const job = w.jobs.get(1)
+  assert.equal(job.runner_phone, '0520000011')
+  assert.equal(job.runner_name, 'שלומי שליחויות')
+  const runnerJob = w.sent.at(-1)
+  assert.equal(runnerJob.msg_type, 'runner_job')
+  assert.equal(runnerJob.to_phone, '0520000011')
+  assert.ok(!Object.values(runnerJob).some((v) => String(v).includes('צמיד')), 'the courier never sees the product')
+
+  // Or cannot press the courier's buttons, the courier can
+  assert.equal((await applyAnswer(w.deps, 1, 'runner_job', 'אספתי', 'whatsapp', OREN.phone)).ignored, 'wrong_sender')
+  assert.equal((await applyAnswer(w.deps, 1, 'runner_job', 'אספתי', 'whatsapp', '0520000011')).stage, 'picked')
+  const onWay = w.sent.find((m) => m.msg_type === 'on_way')
+  assert.equal(onWay.courier_phone, '0520000011', 'the customer gets the phone of whoever carries it')
+  assert.equal(w.sent.find((m) => m.msg_type === 'picked').to_phone, '0520000011')
+  assert.equal((await applyAnswer(w.deps, 1, 'picked', 'מסרתי', 'whatsapp', '0520000011')).stage, 'cash')
+  assert.equal(w.sent.at(-1).to_phone, '0520000011', 'the cash question goes to the courier')
+  assert.equal((await applyAnswer(w.deps, 1, 'cash', '1499', 'whatsapp', '0520000011')).stage, 'delivered')
+  assert.match(w.deliveries[0].notes, /שלומי שליחויות/)
+})
+
+test('Or replaces the courier: the new phone gets the job; the customer is never asked anything', async () => {
+  const now = Date.now()
+  const w = world({ env: { testPhone: '' } })
+  await startFromDeal(w.deps, 'deal-1')
+  const or = (t, a) => applyAnswer(w.deps, 1, t, a, 'whatsapp', OREN.phone)
+  await or('offer', 'שליח אחר אוסף')
+  await or('price', '70')
+  await applyAnswer(w.deps, 1, 'approval', 'מאשר', 'whatsapp', OWNER)
+  await or('runner_ask', '052-000-0011')
+  assert.equal((await or('runner_ask', '052-000-0011')).ignored, 'same_runner')
+  await or('runner_ask', '052-000-0022')
+  assert.equal(w.jobs.get(1).runner_phone, '0520000022')
+  assert.equal(w.sent.filter((m) => m.msg_type === 'runner_job').at(-1).to_phone, '0520000022')
+  assert.equal((await applyAnswer(w.deps, 1, 'runner_job', 'אספתי', 'whatsapp', '0520000011')).ignored, 'wrong_sender', 'the old courier is out')
+  await applyAnswer(w.deps, 1, 'runner_job', 'אספתי', 'whatsapp', '0520000022')
+
+  // Wolt style: hours later the customer still gets nothing but the one "on the way" message; the courier is reminded
+  w.jobs.get(1).stage_at = ago(now, 125)
+  await runTimers(w.deps, now)
+  const toCustomer = w.sent.filter((m) => m.to_phone === '0500000009')
+  assert.deepEqual(toCustomer.map((m) => m.msg_type), ['on_way'])
+  assert.equal(toCustomer[0].courier_phone, '0520000022', 'with the phone of the courier who carries it')
+  assert.equal(w.sent.at(-1).msg_type, 'picked')
+  assert.equal(w.sent.at(-1).to_phone, '0520000022', 'the reminder goes to the courier')
+  assert.equal((await applyAnswer(w.deps, 1, 'picked', 'מסרתי', 'whatsapp', '0520000022')).stage, 'cash')
 })
