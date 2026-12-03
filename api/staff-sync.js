@@ -7,6 +7,7 @@
  */
 import { timingSafeEqual } from 'node:crypto'
 import { requireMember } from './_lib/auth.js'
+import { logDenied } from './_lib/security.js'
 import { fail, json } from './_lib/morning.js'
 import { db, monthsToSync, runSync } from './_lib/staff.js'
 
@@ -18,7 +19,10 @@ const same = (a, b) => {
 
 export async function GET(request) {
   const secret = process.env.CRON_SECRET
-  if (!secret || !same(request.headers.get('authorization') || '', `Bearer ${secret}`)) return fail(401, 'unauthorized')
+  if (!secret || !same(request.headers.get('authorization') || '', `Bearer ${secret}`)) {
+    logDenied(request, 'bad_cron_secret')
+    return fail(401, 'unauthorized')
+  }
   try {
     const result = await runSync(db({ as: 'service' }), monthsToSync(), 'cron')
     return json(result.ok ? 200 : 502, result)

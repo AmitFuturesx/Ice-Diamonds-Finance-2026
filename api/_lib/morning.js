@@ -24,24 +24,35 @@ export async function sessionEmail(request) {
   return user?.email ? String(user.email).toLowerCase() : null
 }
 
+import { logDenied } from './security.js'
+
 /** Signed in + (optionally) on MORNING_ALLOWED_EMAILS. Returns a failure Response, or null when allowed. */
 export async function guard(request) {
   if (!configured()) return fail(503, 'החיבור למורנינג עוד לא הוגדר (חסר מפתח API ב-Vercel)')
   const email = await sessionEmail(request)
-  if (!email) return fail(401, 'צריך להתחבר מחדש למערכת')
+  if (!email) {
+    logDenied(request, 'no_session')
+    return fail(401, 'צריך להתחבר מחדש למערכת')
+  }
   const allowed = (process.env.MORNING_ALLOWED_EMAILS || '')
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean)
-  if (allowed.length && !allowed.includes(email)) return fail(403, 'למשתמש הזה אין הרשאה')
+  if (allowed.length && !allowed.includes(email)) {
+    logDenied(request, 'not_allowed_email')
+    return fail(403, 'למשתמש הזה אין הרשאה')
+  }
   const base = process.env.VITE_SUPABASE_URL.replace(/\/$/, '')
   const m = await fetch(`${base}/rest/v1/rpc/is_member`, {
     method: 'POST',
     headers: { apikey: process.env.VITE_SUPABASE_ANON_KEY, Authorization: request.headers.get('authorization'), 'Content-Type': 'application/json' },
     body: '{}'
   })
-  if (m.status === 404) return null // the members SQL has not run yet
-  if (!m.ok || (await m.json().catch(() => false)) !== true) return fail(403, 'למשתמש הזה אין הרשאה')
+  // fail closed (like requireMember): no members list means nobody, not everybody
+  if (!m.ok || (await m.json().catch(() => false)) !== true) {
+    logDenied(request, 'not_member')
+    return fail(403, 'למשתמש הזה אין הרשאה')
+  }
   return null
 }
 

@@ -14,6 +14,7 @@
  *   POST ?a=manual                        { job_id, action: 'picked' | 'delivered' | 'cancel', cash } | { action: 'cash_arrived', courier_id }
  */
 import { requireMember } from './_lib/auth.js'
+import { logDenied } from './_lib/security.js'
 import { fail, json } from './_lib/morning.js'
 import { db } from './_lib/staff.js'
 import { commanda, CommandaError } from './_lib/commanda.js'
@@ -203,14 +204,20 @@ export async function GET(request) {
     if (a === 'page') {
       const d = db({ as: 'service' })
       const courier = await courierByToken(d, url.searchParams.get('t'))
-      if (!courier) return fail(404, 'הקישור לא פעיל')
+      if (!courier) {
+        logDenied(request, 'bad_courier_link')
+        return fail(404, 'הקישור לא פעיל')
+      }
       return pageGet(d, courier, url)
     }
     if (a === 'manifest') {
       // "add to home screen": the courier's page installs like an app and always opens on his own link
       const token = url.searchParams.get('t') || ''
       const courier = await courierByToken(db({ as: 'service' }), token)
-      if (!courier) return fail(404, 'הקישור לא פעיל')
+      if (!courier) {
+        logDenied(request, 'bad_courier_link')
+        return fail(404, 'הקישור לא פעיל')
+      }
       const start = `/c/${token}`
       return new Response(
         JSON.stringify({
@@ -250,7 +257,10 @@ export async function POST(request) {
   const a = url.searchParams.get('a')
   try {
     if (a === 'start' || a === 'reply' || a === 'tick') {
-      if (!hookAllowed(request)) return fail(401, 'unauthorized')
+      if (!hookAllowed(request)) {
+        logDenied(request, 'bad_courier_secret')
+        return fail(401, 'unauthorized')
+      }
       const deps = { store: makeStore(db({ as: 'service' })), commanda }
       if (a === 'tick') return json(200, await runTimers(deps))
       const b = await body(request)
@@ -262,7 +272,10 @@ export async function POST(request) {
     if (a === 'page') {
       const d = db({ as: 'service' })
       const courier = await courierByToken(d, url.searchParams.get('t'))
-      if (!courier) return fail(404, 'הקישור לא פעיל')
+      if (!courier) {
+        logDenied(request, 'bad_courier_link')
+        return fail(404, 'הקישור לא פעיל')
+      }
       return pagePost(d, courier, request)
     }
     if (a === 'couriers' || a === 'manual') {
