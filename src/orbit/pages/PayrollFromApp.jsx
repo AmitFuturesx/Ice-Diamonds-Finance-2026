@@ -1,6 +1,8 @@
 /*
  * עובדים ושכר, once people are linked to the staff app (ice-staff-app).
- * One question per screen: how much did each person cost this month, and why.
+ * One question per screen: which salaries are paid this month, and why.
+ * Like a payslip, the month open in the finance system pays the work of the month before it, on the 10th
+ * (December's work is paid on 10 January). The open month's own work shows below as "so far".
  * Every number comes from the staff app; the only thing edited here is "שולם / לא שולם".
  */
 import { useEffect, useRef, useState } from 'react'
@@ -8,7 +10,7 @@ import Icon from '../Icon'
 import { Avatar, Kpi, PageHead, StatusPill, nextStatus } from '../kit'
 import { ils } from '../lib'
 import { dbService } from '../../lib/supabase'
-import { computePay } from '../../lib/payroll'
+import { computePay, monthName, payMonthName, SALARY_DAY } from '../../lib/payroll'
 import { Modal, MonthBar } from './common'
 import StaffMatch from './StaffMatch'
 
@@ -47,7 +49,11 @@ function costOf(emp, m, employees, byEmp) {
 }
 
 export default function PayrollFromApp(props) {
-  const { employees = [], allEmployees = employees, employeeMonths = [], activeMonthId, months = [], onChangeMonth, onAddMonth, onSaveEmployeeMonth, onPayrollChanged, notify } = props
+  const { employees = [], allEmployees = employees, employeeMonths = [], runningMonths = [], payrollMonth = null, activeMonthId, months = [], onChangeMonth, onAddMonth, onSaveEmployeeMonth, onPayrollChanged, notify } = props
+  const openMonth = months.find((m) => m.id === activeMonthId)
+  const workName = monthName(payrollMonth) // "נובמבר": the work paid now
+  const openName = monthName(openMonth) // "דצמבר": the open month, paid next month
+  const nextName = payMonthName(openMonth) // "ינואר"
   const [matching, setMatching] = useState(false)
   const [sync, setSync] = useState({ last: null, lastOk: null })
   const [syncing, setSyncing] = useState(false)
@@ -90,7 +96,13 @@ export default function PayrollFromApp(props) {
   const waiting = rows.reduce((a, r) => a + r.cost.waiting, 0)
   const notSynced = rows.every((r) => !r.cost.synced)
 
-  const setStatus = (r, status) => onSaveEmployeeMonth({ employee_id: r.emp.id, month_id: activeMonthId, status, notes: byEmp[r.emp.id]?.notes || '' })
+  // the open month's own work so far (paid next month)
+  const runBy = {}
+  runningMonths.forEach((m) => (runBy[m.employee_id] = m))
+  const runningTotal = employees.reduce((a, e) => a + computePay(e, runBy[e.id], employees, runBy).total, 0)
+  const runningSynced = employees.some((e) => runBy[e.id]?.synced_at)
+
+  const setStatus = (r, status) => payrollMonth && onSaveEmployeeMonth({ employee_id: r.emp.id, month_id: payrollMonth.id, status, notes: byEmp[r.emp.id]?.notes || '' })
   const cycle = (r) => {
     const prev = r.status
     const next = nextStatus(prev)
@@ -111,9 +123,13 @@ export default function PayrollFromApp(props) {
       <PageHead
         title="עובדים ושכר"
         sub={
-          <>
-            עלות השכר החודש <b>{ils(total)}</b>
-          </>
+          payrollMonth ? (
+            <>
+              משכורות {workName}, לתשלום עד {SALARY_DAY} ב{openName}: <b>{ils(total)}</b>
+            </>
+          ) : (
+            <>אין משכורות לתשלום ב{openName}</>
+          )
         }
       >
         <MonthBar months={months} value={activeMonthId} onChange={onChangeMonth} onAdd={onAddMonth} />
@@ -150,14 +166,23 @@ export default function PayrollFromApp(props) {
       {closedMonth && <p className="pa-note">{sync.last.message.split('. ').find((s) => s.includes('לא נפתח'))}. פותחים אותו בבחירת החודש למעלה.</p>}
 
       <div className="grid-kpi pa-kpis">
-        <Kpi icon="users" label="עלות השכר החודש" value={total} d={0} foot={waiting > 0 ? `לא כולל ${ils(waiting, 2)} עמלות שהלקוח עוד לא שילם` : `${rows.length} עובדים`} />
+        <Kpi icon="users" label={`משכורות ${workName || 'החודש הקודם'}`} value={total} d={0} foot={waiting > 0 ? `לא כולל ${ils(waiting, 2)} עמלות שהלקוח עוד לא שילם` : `לתשלום עד ${SALARY_DAY} ב${openName}`} />
         <Kpi icon="clock" label="נשאר לשלם" value={total - paid} tone="red" d={1} foot={`${rows.filter((r) => r.status !== 'שולם' && r.cost.total > 0).length} עובדים`} />
         <Kpi icon="check" label="כבר שילמתי" value={paid} tone="teal" d={2} />
       </div>
 
+      <p className="pa-running" role="note">
+        <Icon name="clock" />
+        <span>
+          העבודה של {openName} עד עכשיו: <b>{runningSynced ? ils(runningTotal) : 'עוד אין נתונים'}</b>. זה ישולם עד {SALARY_DAY} ב{nextName}, ויופיע לתשלום בחודש {nextName}.
+        </span>
+      </p>
+
       <section className="card card-pad card-in" style={{ '--d': 3 }}>
-        {notSynced ? (
-          <p className="pa-empty">אין עדיין נתונים לחודש הזה. לוחצים "רענן מהאפליקציה".</p>
+        {!payrollMonth ? (
+          <p className="pa-empty">החודש שלפני {openName} לא פתוח במערכת, ולכן אין משכורות לתשלום בחודש הזה.</p>
+        ) : notSynced ? (
+          <p className="pa-empty">אין עדיין נתונים של {workName} מאפליקציית העובדים. לוחצים "רענן מהאפליקציה".</p>
         ) : (
           <>
             <div className="pa-table" role="table" aria-label="עלות שכר לכל עובד">
@@ -166,7 +191,7 @@ export default function PayrollFromApp(props) {
                 <span>שעות</span>
                 <span>עמלה</span>
                 <span>שכר קבוע</span>
-                <span>עלה החודש</span>
+                <span>שכר {workName}</span>
                 <span>שולם?</span>
               </div>
               {rows.map((r) => (
@@ -201,7 +226,7 @@ export default function PayrollFromApp(props) {
                 <span />
               </div>
             </div>
-            <p className="pa-foot">כל המספרים מגיעים מאפליקציית העובדים ומתעדכנים לבד כל לילה. כאן רק מסמנים מה כבר שולם.</p>
+            <p className="pa-foot">כל המספרים מגיעים מאפליקציית העובדים ומתעדכנים לבד כל לילה, עד יום התשלום. כאן רק מסמנים מה כבר שולם.</p>
           </>
         )}
       </section>

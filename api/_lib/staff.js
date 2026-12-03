@@ -23,10 +23,12 @@ export const prevMonth = (m) => {
   const [y, mo] = m.split('-').map(Number)
   return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`
 }
-/** The current month, plus the previous one on days 1-3 (late payments land in the right month). */
+/** The current month, plus the previous one until payday (the 10th): last month's work is paid then,
+    so late approvals and late payments still reach it. After payday the paid month is left alone. */
+export const PAYDAY = 10
 export const monthsToSync = (now = new Date()) => {
   const t = israelToday(now)
-  return t.day <= 3 ? [prevMonth(t.month), t.month] : [t.month]
+  return t.day <= PAYDAY ? [prevMonth(t.month), t.month] : [t.month]
 }
 
 /** Reads one month from the staff app. Throws an Error with a Hebrew message. */

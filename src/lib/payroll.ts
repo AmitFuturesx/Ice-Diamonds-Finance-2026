@@ -63,3 +63,27 @@ export function computePay(
   const vat = emp.vat_mode === 'plus_vat' ? subtotal * VAT_RATE : 0;
   return { hourlyPay, fixedPay, ownCommission, overridePay, subtotal, vat, total: subtotal + vat };
 }
+
+/*
+ * Salaries are paid like a payslip (Amit, Dec 2026): the work of December is paid on 10 January.
+ * So finance month M pays the employee_months rows of the month before it. The rows stay stored under
+ * the month the work was done in (that is what the staff app reports); only the money moves a month.
+ */
+export const SALARY_DAY = 10;
+export const HE_MONTHS = ['', 'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+
+type MonthLike = { id: string; year: number; month_number: number };
+const shift = (year: number, month: number, by: number) => {
+  const i = year * 12 + (month - 1) + by;
+  return { year: Math.floor(i / 12), month_number: (i % 12) + 1 };
+};
+/** The month whose work is paid in finance month `monthId` (the one before it), or null if it was never opened. */
+export function workMonthOf<T extends MonthLike>(months: T[], monthId: string | null | undefined): T | null {
+  const m = months.find((x) => x.id === monthId);
+  if (!m) return null;
+  const p = shift(m.year, m.month_number, -1);
+  return months.find((x) => x.year === p.year && x.month_number === p.month_number) || null;
+}
+/** "נובמבר" for a month, and the name of the month it is paid in ("דצמבר"). */
+export const monthName = (m: { month_number: number } | null | undefined) => (m ? HE_MONTHS[m.month_number] || '' : '');
+export const payMonthName = (m: { year: number; month_number: number } | null | undefined) => (m ? HE_MONTHS[shift(m.year, m.month_number, 1).month_number] : '');

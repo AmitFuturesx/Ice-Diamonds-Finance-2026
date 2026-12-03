@@ -1033,7 +1033,25 @@ html {
 }
 .pa-kpis {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-bottom: 1.4rem;
+  margin-bottom: 1rem;
+}
+/* the open month's own work so far: paid next month, so it is information, not a debt */
+.pa-running {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0 0 1.4rem;
+  padding: 0.75rem 1rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--teal, var(--green)) 9%, var(--card));
+  color: var(--ink);
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+.pa-running > .icon {
+  flex: none;
+  margin-top: 0.15rem;
+  color: var(--muted);
 }
 .pa-empty {
   margin: 0;

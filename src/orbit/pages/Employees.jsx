@@ -3,7 +3,7 @@ import { useState } from 'react'
 import Icon from '../Icon'
 import { Avatar, CardHead, Chips, DonutMulti, Empty, Field, FormModal, HBars, Kpi, Menu, PageHead, Segmented, Select, StatusPill, nextStatus } from '../kit'
 import { ils, ilsK } from '../lib'
-import { computePay, VAT_RATE } from '../../lib/payroll'
+import { computePay, VAT_RATE, monthName } from '../../lib/payroll'
 import { Modal, MonthBar } from './common'
 import StaffMatch from './StaffMatch'
 import PayrollFromApp from './PayrollFromApp'
@@ -23,7 +23,8 @@ export default function Employees(props) {
 }
 
 function ManualEmployees(props) {
-  const { employees = [], employeeMonths = [], activeMonthId, months = [], onChangeMonth, onAddMonth, onSaveEmployee, onDeleteEmployee, onSaveEmployeeMonth, notify } = props
+  // employeeMonths = the month before the open one: its work is paid now, on the 10th (payroll.ts)
+  const { employees = [], employeeMonths = [], payrollMonth = null, activeMonthId, months = [], onChangeMonth, onAddMonth, onSaveEmployee, onDeleteEmployee, onSaveEmployeeMonth, notify } = props
   const [dept, setDept] = useState('sales')
   const [form, setForm] = useState(null)
   const [matching, setMatching] = useState(false)
@@ -40,7 +41,8 @@ function ManualEmployees(props) {
 
   const saveMonth = (emp, patch) => {
     const m = byEmp[emp.id]
-    return onSaveEmployeeMonth({ employee_id: emp.id, month_id: activeMonthId, hours: m?.hours || 0, deals_count: m?.deals_count || 0, deals_amount: m?.deals_amount || 0, status: m?.status || 'לא שולם', notes: m?.notes || '', ...patch })
+    if (!payrollMonth) return undefined
+    return onSaveEmployeeMonth({ employee_id: emp.id, month_id: payrollMonth.id, hours: m?.hours || 0, deals_count: m?.deals_count || 0, deals_amount: m?.deals_amount || 0, status: m?.status || 'לא שולם', notes: m?.notes || '', ...patch })
   }
   const cycle = (r) => {
     const prev = r.status
@@ -52,7 +54,7 @@ function ManualEmployees(props) {
     const current = Number(byEmp[emp.id]?.[field]) || 0
     return (
       <input
-        key={`${emp.id}-${activeMonthId}-${field}-${current}`}
+        key={`${emp.id}-${payrollMonth?.id}-${field}-${current}`}
         className="ice-num-input"
         type="number"
         min="0"
@@ -90,7 +92,7 @@ function ManualEmployees(props) {
         title="עובדים ושכר"
         sub={
           <>
-            <b>{employees.length}</b> אנשי צוות · שכר החודש <b>{ils(owed)}</b>
+            <b>{employees.length}</b> אנשי צוות, משכורות {monthName(payrollMonth) || 'החודש הקודם'} לתשלום עד 10 לחודש <b>{ils(owed)}</b>
           </>
         }
       >

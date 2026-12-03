@@ -10,7 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import Icon from './Icon'
 import { BarChart, Delta, Floating, MOODS, MoodPill, PageHead, Pill, Segmented, StatusPill, nextMood, nextStatus } from './kit'
 import { compact, ils, ilsK, monotone, num, pctChange, placePill, toArea, useCountUpText, usePopover, useEnter, useFontsReady, useSize, useStable, useTween } from './lib'
-import { computePay, VAT_RATE } from '../lib/payroll'
+import { computePay, VAT_RATE, workMonthOf, monthName } from '../lib/payroll'
 import { dbService } from '../lib/supabase'
 import { Modal, MonthBar } from './pages/common'
 import { CAT, CATS, DAYS, DAY_LABEL, DAY_ORDER, UNPAID, buildPayments } from './payments'
@@ -67,6 +67,7 @@ export default function Dashboard(props) {
     deliveries = [],
     employees = [],
     employeeMonths = [],
+    payrollMonth = null, // the month whose salaries are paid now (the one before the open month)
     months = [],
     activeMonthId = '',
     onChangeMonth,
@@ -91,8 +92,8 @@ export default function Dashboard(props) {
 
   /* ---------- every payment of the month, in one shape ---------- */
   const items = useMemo(
-    () => buildPayments({ fixedExpenses, variableExpenses, employees, empMonthById, debts, deliveries }),
-    [fixedExpenses, variableExpenses, employees, empMonthById, debts, deliveries]
+    () => buildPayments({ fixedExpenses, variableExpenses, employees: payrollMonth ? employees : [], empMonthById, debts, deliveries, payrollLabel: payrollMonth ? `שכר ${monthName(payrollMonth)}` : '' }),
+    [fixedExpenses, variableExpenses, employees, empMonthById, debts, deliveries, payrollMonth]
   )
 
   const save = useCallback(
@@ -103,12 +104,13 @@ export default function Dashboard(props) {
       if (o.cat === 'debt') return onSaveDebt?.({ ...r, ...patch })
       if (o.cat === 'delivery') return onSaveDelivery?.({ ...r, ...patch })
       if (o.cat === 'payroll') {
+        if (!payrollMonth) return undefined
         const m = empMonthById[r.id]
-        return onSaveEmployeeMonth?.({ employee_id: r.id, month_id: activeMonthId, hours: m?.hours || 0, deals_count: m?.deals_count || 0, deals_amount: m?.deals_amount || 0, status: m?.status || UNPAID, notes: m?.notes || '', ...patch })
+        return onSaveEmployeeMonth?.({ employee_id: r.id, month_id: payrollMonth.id, hours: m?.hours || 0, deals_count: m?.deals_count || 0, deals_amount: m?.deals_amount || 0, status: m?.status || UNPAID, notes: m?.notes || '', ...patch })
       }
       return undefined
     },
-    [onSaveFixedExpense, onSaveVariableExpense, onSaveDebt, onSaveDelivery, onSaveEmployeeMonth, empMonthById, activeMonthId]
+    [onSaveFixedExpense, onSaveVariableExpense, onSaveDebt, onSaveDelivery, onSaveEmployeeMonth, empMonthById, payrollMonth]
   )
   const setStatus = (o, next) => {
     const prev = o.status
@@ -147,7 +149,9 @@ export default function Dashboard(props) {
   const activeIdx = sorted.findIndex((m) => m.id === activeMonthId)
   const activeMonth = sorted[activeIdx]
   const window12 = useMemo(() => (activeIdx >= 0 ? sorted.slice(Math.max(0, activeIdx - 11), activeIdx + 1) : []), [sorted, activeIdx])
-  const idsKey = window12.map((m) => m.id).join(',')
+  // each month's salaries are the work of the month before it, so the history also reads those months
+  const workOf = useMemo(() => Object.fromEntries(window12.map((m) => [m.id, workMonthOf(months, m.id)?.id || null])), [window12, months])
+  const idsKey = [...new Set([...window12.map((m) => m.id), ...Object.values(workOf).filter(Boolean)])].join(',')
   const [hist, setHist] = useState({})
   useEffect(() => {
     if (!idsKey) return undefined
@@ -163,7 +167,7 @@ export default function Dashboard(props) {
   const series = window12.map((m) => {
     if (m.id === activeMonthId) return { m, label: SHORT_MONTH[m.month_number] || m.name, income, expenses: all.total, net: profit }
     const t = hist[m.id] || {}
-    const exp = n0(t.fixed) + n0(t.variable) + n0(t.debts) + (t.deliveriesGross != null ? n0(t.deliveriesGross) : n0(t.deliveries) * (1 + VAT_RATE)) + payrollOf(employees, t.staff)
+    const exp = n0(t.fixed) + n0(t.variable) + n0(t.debts) + (t.deliveriesGross != null ? n0(t.deliveriesGross) : n0(t.deliveries) * (1 + VAT_RATE)) + payrollOf(employees, workOf[m.id] ? hist[workOf[m.id]]?.staff : [])
     return { m, label: SHORT_MONTH[m.month_number] || m.name, income: n0(t.income), expenses: exp, net: n0(t.income) - exp }
   })
   const prev = series.length > 1 ? series[series.length - 2] : null

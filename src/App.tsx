@@ -15,7 +15,7 @@ import {
 } from './types';
 import { dbService, isLiveSupabase } from './lib/supabase';
 import { exportMonthToExcel } from './lib/exportMonth';
-import { computePay, deliveryGross } from './lib/payroll';
+import { computePay, deliveryGross, workMonthOf } from './lib/payroll';
 import { isPurchase } from './orbit/payments';
 import LoginView from './components/LoginView';
 import BrandLogo from './components/BrandLogo';
@@ -112,7 +112,10 @@ export default function App() {
   const employees = React.useMemo(() => allEmployees.filter((e) => !e.hidden), [allEmployees]);
   const [payrollKey, setPayrollKey] = useState(0); // bump to reload payroll after a staff-app sync
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  // employeeMonths = the salaries paid in the open month, i.e. the work of the month before it (paid on the 10th).
+  // runningMonths = the open month's own work so far, paid next month (shown on the payroll page only).
   const [employeeMonths, setEmployeeMonths] = useState<EmployeeMonth[]>([]);
+  const [runningMonths, setRunningMonths] = useState<EmployeeMonth[]>([]);
   const [dailyOrders, setDailyOrders] = useState<DailyOrders[]>([]);
   // Light / dark — remembered on this device; index.html applies it before the first paint
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -225,17 +228,25 @@ export default function App() {
     dbService.getEmployees().then(setEmployees).catch((err) => console.error('Error loading employees', err));
   }, [currentUser, payrollKey]);
 
+  const workMonth = React.useMemo(() => workMonthOf(months, activeMonthId), [months, activeMonthId]);
+  const workMonthId = workMonth?.id || '';
   useEffect(() => {
     if (!currentUser || !activeMonthId) return;
     let alive = true;
-    dbService
-      .getEmployeeMonths(activeMonthId)
+    setEmployeeMonths([]);
+    setRunningMonths([]);
+    // the month before was never opened: nothing is paid in this month
+    (workMonthId ? dbService.getEmployeeMonths(workMonthId) : Promise.resolve([] as EmployeeMonth[]))
       .then((rows) => alive && setEmployeeMonths(rows))
       .catch((err) => console.error('Error loading payroll month', err));
+    dbService
+      .getEmployeeMonths(activeMonthId)
+      .then((rows) => alive && setRunningMonths(rows))
+      .catch((err) => console.error('Error loading running payroll month', err));
     return () => {
       alive = false;
     };
-  }, [currentUser, activeMonthId, payrollKey]);
+  }, [currentUser, activeMonthId, workMonthId, payrollKey]);
 
   // Daily orders load on their own too: a missing table never blocks the month
   useEffect(() => {
@@ -664,6 +675,11 @@ export default function App() {
   const handleSaveEmployeeMonth = async (row: Omit<EmployeeMonth, 'id'> & { id?: string }) => {
     try {
       const saved = await dbService.saveEmployeeMonth(row);
+      if (saved.month_id !== workMonthId) {
+        // a row of the running month (not paid yet)
+        setRunningMonths((prev) => (prev.some((m) => m.employee_id === saved.employee_id) ? prev.map((m) => (m.employee_id === saved.employee_id ? saved : m)) : [...prev, saved]));
+        return;
+      }
       setEmployeeMonths(prev =>
         prev.some(m => m.employee_id === saved.employee_id)
           ? prev.map(m => (m.employee_id === saved.employee_id ? saved : m))
@@ -972,6 +988,7 @@ export default function App() {
                     onSaveEmployee={handleSaveEmployee}
                     employees={employees}
                     employeeMonths={employeeMonths}
+                    payrollMonth={workMonth}
                     onNavigate={(p: ActivePage) => setActivePage(p)}
                     notify={pushToast}
                   />
@@ -1029,6 +1046,8 @@ export default function App() {
                     employees={employees}
                     allEmployees={allEmployees}
                     employeeMonths={employeeMonths}
+                    runningMonths={runningMonths}
+                    payrollMonth={workMonth}
                     onPayrollChanged={() => setPayrollKey((k) => k + 1)}
                     {...pageMonth}
                     onSaveEmployee={handleSaveEmployee}
