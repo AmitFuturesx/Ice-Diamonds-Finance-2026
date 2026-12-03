@@ -610,7 +610,7 @@ export const dbService = {
     return demoCourierMonth(month);
   },
 
-  // Oren's personal page (/c/<token>). Live links are served by the courier service (not built yet),
+  // The courier's personal page (/c/<token>). Live links are served by the courier service (not built yet),
   // so a live build answers "link not active" for every token; the local demo shows sample data for /c/demo.
   async getCourierPage(token: string): Promise<null | CourierPageData> {
     if (isLiveSupabase) {
@@ -1111,7 +1111,7 @@ function demoCourierJobs(): CourierJob[] {
   ];
 }
 
-// Local demo only: a month of finished deliveries for Oren and Robi
+// Local demo only: a month of finished deliveries for the demo couriers
 function demoCourierMonth(month?: { year?: number; month_number?: number }): CourierJob[] {
   const y = month?.year || 2026;
   const m = month?.month_number || 12;

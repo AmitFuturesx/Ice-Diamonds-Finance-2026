@@ -389,7 +389,7 @@
   inset-inline-end: -0.35rem;
 }
 
-/* the shared parts (open jobs, cash) in Oren's colours */
+/* the shared parts (open jobs, cash) in Or's colours */
 .cd .cp-hero > span {
   opacity: 1;
   color: var(--cd-gold-soft);

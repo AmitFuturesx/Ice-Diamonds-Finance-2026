@@ -1,5 +1,5 @@
 /*
- * The courier system's brain (stage 1: Oren end to end). Files under api/_lib are not routes.
+ * The courier system's brain (Or, Dec 2026). Files under api/_lib are not routes.
  *
  * Every delivery is one row in courier_jobs and moves through stages:
  *   offer     the offer went to the courier ("לוקח" / "לא מתאים")
@@ -13,7 +13,8 @@
  * Rules:
  * - a stage changes once only: every move is "UPDATE ... WHERE stage = <expected>", so a double tap
  *   or a late reply never sends a message twice
- * - while COURIER_TEST_PHONE is set, every message goes to that phone only (tests run on Amit's phone)
+ * - test deals: when the deal's recipient phone is COURIER_TEST_PHONE (Amit's), every message of that job
+ *   goes to that phone only and only that phone may answer; real deals keep going to Or meanwhile
  * - writes to the Commanda deal happen only when COURIER_WRITE_DEALS=1 (switched on with Amit's approval)
  * - couriers never get the product name (theft risk); only Eliav sees it, in the price approval
  * - logs never hold customer details
@@ -81,10 +82,13 @@ export function contactName(text) {
 
 const CF = {
   shipping: 'shipping_method',
-  stage: 'production_status', // "מצב הזמנה" in Commanda (not order_stage, "שלב ההזמנה", which has no ready-for-pickup value)
+  stage: 'production_status', // "מצב הזמנה" in Commanda: the ready-for-pickup trigger and the picked / delivered marks
+  orderStage: 'order_stage', // "שלב ההזמנה" (Dana's board): set to delivered at "מסרתי" (Amit, 2026-12-03)
   paysBy: 'pays_by',
   payStatus: 'payment_status',
+  paidDate: 'paid_date',
   balance: 'balance_amount',
+  balancePaidBy: 'balance_paid_by',
   recipientName: 'recipient_name',
   recipientPhone: 'recipient_phone',
   city: 'shipping_city',
@@ -99,6 +103,32 @@ export const PRIVATE_COURIER = 'שליח פרטי'
 export const PICKED_STATUS = 'הזמנה נשלחה לשליח הפרטי'
 export const DELIVERED_STATUS = 'ההזמנה נמסרה'
 export const readyStage = () => process.env.COURIER_READY_STAGE || 'הזמנה מוכנה לאיסוף'
+
+/**
+ * What "מסרתי" writes about the payment (Amit, 2026-12-03). The invoice is never made here: the existing
+ * Make scenarios make it from these fields (10176120 for cash, 10224105 for the balance of a split payment).
+ *   cash, not paid yet           -> payment_status "שולם" + paid_date today
+ *   split, balance > 0, not set  -> balance_paid_by "מזומן" only (Make invoices the balance and marks it paid)
+ *   anything else                -> the payment is not touched
+ * Read from the deal as it is at that moment, not from when the job opened.
+ */
+export function paymentOnDelivered(deal, today) {
+  const cf = deal?.custom_fields || {}
+  const paysBy = clean(cf[CF.paysBy])
+  const paid = clean(cf[CF.payStatus] ?? deal?.payment_status) === 'שולם'
+  const balance = Number(cf[CF.balance]) || 0
+  if (paysBy === 'מזומן' && !paid) return { fields: { [CF.payStatus]: 'שולם', [CF.paidDate]: today }, expected: Number(deal?.amount ?? cf.amount) || 0, kind: 'cash' }
+  if (paysBy === 'תשלום משולב' && balance > 0 && !clean(cf[CF.balancePaidBy])) return { fields: { [CF.balancePaidBy]: 'מזומן' }, expected: balance, kind: 'balance' }
+  return { fields: {}, expected: 0, kind: 'none' }
+}
+/** "צפוי ₪1,499, דווח ₪1,450" when the cash the courier reported is not what was expected, else null. */
+export function cashMismatch(expected, reported) {
+  const e = Math.round((Number(expected) || 0) * 100)
+  const r = Math.round((Number(reported) || 0) * 100)
+  if (!e || e === r) return null
+  const ils = (n) => `₪${(n / 100).toLocaleString('he-IL', { maximumFractionDigits: 2 })}`
+  return `מזומן לא תואם: צפוי ${ils(e)}, השליח דיווח ${ils(r)}`
+}
 
 /** What the courier system needs from a Commanda deal. */
 export function dealToJob(deal) {
@@ -275,6 +305,9 @@ export function pageAction(job, action, cash) {
 
 /* ---------- doing it ---------- */
 
+/** The test phone when this job is a test deal (its recipient is the test phone), else ''. */
+export const testPhoneFor = (e, job) => (e.testPhone && normPhone(job?.customer_phone) === e.testPhone ? e.testPhone : '')
+
 const env = () => ({
   testPhone: normPhone(process.env.COURIER_TEST_PHONE || ''),
   ownerPhone: normPhone(process.env.COURIER_OWNER_PHONE || ''),
@@ -291,7 +324,8 @@ export const personalLink = (courier, e = env()) => {
 async function send(deps, type, job, courier) {
   const e = deps.env || env()
   const fields = messageFields(type, { job, courier, link: personalLink(courier, e), ownerPhone: e.ownerPhone })
-  if (e.testPhone) fields.to_phone = e.testPhone
+  const test = testPhoneFor(e, job)
+  if (test) fields.to_phone = test
   if (!normPhone(fields.to_phone)) {
     await deps.store.addEvent(job.id, 'send_skipped', { type, reason: 'no_phone' })
     return
@@ -304,23 +338,38 @@ async function send(deps, type, job, courier) {
     await deps.store.addEvent(job.id, 'send_skipped', { type, reason: 'no_commanda_object' })
     return
   }
-  await deps.store.addEvent(job.id, 'sent', { type, test: Boolean(e.testPhone) })
+  await deps.store.addEvent(job.id, 'sent', { type, test: Boolean(test) })
 }
 
 /** Writes the step to the Commanda deal, only when switched on. */
 async function writeDeal(deps, step, job, courier) {
   const e = deps.env || env()
   if (!e.writeDeals || !job.deal_id) return
-  const fields =
+  let fields =
     step === 'picked'
       ? { [CF.stage]: PICKED_STATUS }
       : step === 'delivered'
-        ? { [CF.stage]: DELIVERED_STATUS }
+        ? { [CF.stage]: DELIVERED_STATUS, [CF.orderStage]: DELIVERED_STATUS }
         : null
   if (!fields) return
+  let pay = null
+  if (step === 'delivered') {
+    try {
+      pay = paymentOnDelivered(await deps.commanda.getDeal(job.deal_id), israelDate())
+      fields = { ...fields, ...pay.fields }
+    } catch (err) {
+      // the stage is still written; the payment is left for the office, and Eliav is told
+      await deps.store.addEvent(job.id, 'payment_unknown', { error: err?.message || 'error' })
+      await send(deps, 'owner_alert', { ...job, stuck_reason: 'נמסר, אבל לא הצלחתי לבדוק את התשלום בקומנדה. לבדוק ידנית' }, courier)
+    }
+  }
   try {
     await deps.commanda.updateDeal(job.deal_id, fields)
-    await deps.store.addEvent(job.id, 'deal_updated', { step })
+    await deps.store.addEvent(job.id, 'deal_updated', { step, payment: pay?.kind || null })
+    // the cash he reports is compared with what the deal says now (it may have changed since the offer)
+    if (pay && pay.kind !== 'none' && Math.round(pay.expected * 100) !== Math.round((Number(job.cash_due) || 0) * 100)) {
+      await deps.store.patch(job.id, { cash_due: pay.expected })
+    }
   } catch (err) {
     // the delivery itself is fine; the deal update is retried by hand from the log
     await deps.store.addEvent(job.id, 'deal_update_failed', { step, error: err?.message || 'error' })
@@ -358,11 +407,11 @@ export async function applyAnswer(deps, jobId, msgType, answer, source = 'whatsa
   if (!job) return { ok: false, error: 'not_found' }
   await deps.store.addEvent(job.id, 'answer', { msgType, answer: clean(answer).slice(0, 80), source })
   if (source === 'whatsapp') {
-    // only the person the message went to can answer it (Oren cannot approve his own price)
+    // only the person the message went to can answer it (the courier cannot approve his own price)
     const e = deps.env || env()
     const courier = await deps.store.getCourier(job.courier_id)
     const fromCarrier = isRunner(job) && (msgType === 'runner_job' || msgType === 'picked' || msgType === 'cash')
-    const expected = e.testPhone || (msgType === 'approval' ? e.ownerPhone : fromCarrier ? job.runner_phone : courier?.phone)
+    const expected = testPhoneFor(e, job) || (msgType === 'approval' ? e.ownerPhone : fromCarrier ? job.runner_phone : courier?.phone)
     if (!expected || normPhone(from) !== expected) {
       await deps.store.addEvent(job.id, 'wrong_sender', { msgType })
       return { ok: true, stage: job.stage, ignored: 'wrong_sender' }
@@ -389,6 +438,14 @@ export async function applyAnswer(deps, jobId, msgType, answer, source = 'whatsa
     await finish(deps, moved, courier)
     // after the cash answer the deal already says delivered (it was written at "מסרתי")
     if (job.stage !== 'cash') await writeDeal(deps, 'delivered', moved, courier)
+    // Amit: a cash amount that is not the expected one changes nothing in the rules, Eliav is just told
+    if (job.stage === 'cash') {
+      const off = cashMismatch(moved.cash_due, moved.cash_collected)
+      if (off) {
+        await deps.store.addEvent(job.id, 'cash_mismatch', { expected: Number(moved.cash_due) || 0, reported: Number(moved.cash_collected) || 0 })
+        await send(deps, 'owner_alert', { ...moved, stuck_reason: off }, courier)
+      }
+    }
   }
   return { ok: true, stage: d.to }
 }

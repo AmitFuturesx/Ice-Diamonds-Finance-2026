@@ -89,7 +89,7 @@ export interface Delivery {
   vat_rate?: number; // 0.18 manual, 0 private couriers (supabase/migrations/2026-12-02_courier_system.sql)
 }
 
-// ---------- Private couriers (Oren, Robi) ----------
+// ---------- Private couriers (Or) ----------
 export type CourierStage = 'offer' | 'price' | 'approval' | 'assigned' | 'picked' | 'cash' | 'delivered' | 'cancelled';
 export interface CourierJob {
   id: number; // the delivery number in the messages

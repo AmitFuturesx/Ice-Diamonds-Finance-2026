@@ -1,12 +1,12 @@
 // node --test tests/   (no network: an in-memory store and a fake Commanda)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyAnswer, dealToJob, decide, israelDate, linkToken, messageFields, normPhone, parseAmount, runTimers, startFromDeal, timerFor } from '../api/_lib/courier.js'
+import { applyAnswer, cashMismatch, dealToJob, decide, israelDate, linkToken, messageFields, normPhone, parseAmount, paymentOnDelivered, runTimers, startFromDeal, timerFor } from '../api/_lib/courier.js'
 import { MESSAGE_OBJECTS } from '../api/_lib/commanda.js'
 
 const TEST = '0500000001'
 const OWNER = '0500000002'
-const OREN = { id: 'c-oren', name: 'אורן', phone: '0500000003', kind: 'courier', priority: 1, active: true, token_hash: 'nonce1' }
+const OR = { id: 'c-or', name: 'אור', phone: '0500000003', kind: 'courier', priority: 1, active: true, token_hash: 'nonce1' }
 
 function world({ months = true, env = {} } = {}) {
   const jobs = new Map()
@@ -17,8 +17,8 @@ function world({ months = true, env = {} } = {}) {
   let nextId = 1
   const store = {
     getJob: async (id) => (jobs.has(Number(id)) ? { ...jobs.get(Number(id)) } : null),
-    getCourier: async (id) => (id === OREN.id ? OREN : null),
-    firstCourier: async () => OREN,
+    getCourier: async (id) => (id === OR.id ? OR : null),
+    firstCourier: async () => OR,
     createJob: async (row) => {
       if ([...jobs.values()].some((j) => j.deal_id === row.deal_id && !['delivered', 'cancelled'].includes(j.stage))) return null
       const j = { id: nextId++, stage_at: new Date().toISOString(), stuck_reason: null, cash_collected: null, ...row }
@@ -52,7 +52,7 @@ function world({ months = true, env = {} } = {}) {
       pays_by: 'מזומן',
       payment_status: 'ממתין לתשלום',
       recipient_name: 'ישראל ישראלי',
-      recipient_phone: '+972 50-000-0009',
+      recipient_phone: '+972 50-000-0001', // the test phone: a test deal
       shipping_city: 'חולון',
       shipping_street: 'הרצל',
       shipping_building: '10',
@@ -87,22 +87,22 @@ test('a deal becomes a job: cash only when paying cash and not paid; no product 
   const j = dealToJob(deal)
   assert.equal(j.cash_due, 1499)
   assert.equal(j.address, 'הרצל 10, דירה 4, קומה 2, חולון')
-  assert.equal(j.customer_phone, '0500000009')
+  assert.equal(j.customer_phone, '0500000001')
   const paid = dealToJob({ ...deal, custom_fields: { ...deal.custom_fields, payment_status: 'שולם' } })
   assert.equal(paid.cash_due, 0)
   const mixed = dealToJob({ ...deal, custom_fields: { ...deal.custom_fields, pays_by: 'תשלום משולב', balance_amount: '300' } })
   assert.equal(mixed.cash_due, 300)
   for (const type of ['offer', 'price', 'assigned', 'picked', 'cash']) {
-    const f = messageFields(type, { job: { id: 7, ...j, price: 80 }, courier: OREN, link: 'https://x.test/c/abc', ownerPhone: OWNER })
+    const f = messageFields(type, { job: { id: 7, ...j, price: 80 }, courier: OR, link: 'https://x.test/c/abc', ownerPhone: OWNER })
     assert.ok(!JSON.stringify(f).includes('צמיד'), `${type} must not carry the product`)
     for (const [k, v] of Object.entries(f)) assert.notEqual(String(v).trim(), '', `${type}.${k} empty`)
   }
-  const approval = messageFields('approval', { job: { id: 7, ...j, price: 80 }, courier: OREN, ownerPhone: OWNER })
+  const approval = messageFields('approval', { job: { id: 7, ...j, price: 80 }, courier: OR, ownerPhone: OWNER })
   assert.equal(approval.to_phone, OWNER)
   assert.ok(approval.product.includes('צמיד'), 'Eliav sees the product')
 })
 
-test('Oren end to end, every message to the test phone only, delivery recorded with no VAT', async () => {
+test('Or end to end, every message to the test phone only, delivery recorded with no VAT', async () => {
   const w = world()
   const r = await startFromDeal(w.deps, 'deal-1')
   assert.equal(r.job_id, 1)
@@ -117,7 +117,7 @@ test('Oren end to end, every message to the test phone only, delivery recorded w
   assert.deepEqual(w.sent.map((m) => m.msg_type), ['offer', 'price', 'price', 'approval', 'assigned', 'picked', 'on_way', 'cash'])
   assert.ok(w.sent.every((m) => m.to_phone === TEST), 'test mode: only the test phone')
   const assigned = w.sent.find((m) => m.msg_type === 'assigned')
-  assert.equal(assigned.personal_link, `https://x.test/c/${linkToken('s3cret', OREN)}`)
+  assert.equal(assigned.personal_link, `https://x.test/c/${linkToken('s3cret', OR)}`)
   assert.equal(w.deliveries.length, 1)
   assert.equal(w.deliveries[0].vat_rate, 0)
   assert.equal(w.deliveries[0].price, 250)
@@ -141,15 +141,15 @@ test('a second tap, a late reply and a stranger change nothing', async () => {
   assert.equal((await startFromDeal(w.deps, 'deal-1')).skipped, 'already_open')
 })
 
-test('outside test mode Oren cannot approve his own price', async () => {
+test('outside test mode Or cannot approve his own price', async () => {
   const w = world({ env: { testPhone: null } })
   await startFromDeal(w.deps, 'deal-1')
-  await applyAnswer(w.deps, 1, 'offer', 'לוקח', 'whatsapp', OREN.phone)
-  await applyAnswer(w.deps, 1, 'price', '80', 'whatsapp', OREN.phone)
-  assert.equal((await applyAnswer(w.deps, 1, 'approval', 'מאשר', 'whatsapp', OREN.phone)).ignored, 'wrong_sender')
+  await applyAnswer(w.deps, 1, 'offer', 'לוקח', 'whatsapp', OR.phone)
+  await applyAnswer(w.deps, 1, 'price', '80', 'whatsapp', OR.phone)
+  assert.equal((await applyAnswer(w.deps, 1, 'approval', 'מאשר', 'whatsapp', OR.phone)).ignored, 'wrong_sender')
   assert.equal((await applyAnswer(w.deps, 1, 'approval', 'מאשר', 'whatsapp', OWNER)).stage, 'assigned')
   assert.equal(w.sent.find((m) => m.msg_type === 'approval').to_phone, OWNER)
-  assert.equal(w.sent.find((m) => m.msg_type === 'offer').to_phone, OREN.phone)
+  assert.equal(w.sent.find((m) => m.msg_type === 'offer').to_phone, OR.phone)
 })
 
 test('no open month: the delivery is marked, not lost', async () => {
@@ -162,7 +162,7 @@ test('no open month: the delivery is marked, not lost', async () => {
   assert.match(w.jobs.get(1).stuck_reason, /החודש לא פתוח/)
 })
 
-test('Eliav rejects: marked for manual handling, nothing sent to Oren', () => {
+test('Eliav rejects: marked for manual handling, nothing sent to Or', () => {
   const d = decide({ stage: 'approval' }, 'approval', 'דוחה')
   assert.equal(d.to, 'approval')
   assert.match(d.patch.stuck_reason, /אליאב לא אישר/)
@@ -209,15 +209,56 @@ test('timers: a reminder every half hour, nobody is "stuck" for being slow', asy
   assert.match(w.sent[2].reason, /שעה/)
 })
 
-test('Commanda deal: only "מצב הזמנה", only when switched on', async () => {
+test('Commanda deal, cash not paid: "מסרתי" writes the stage, "שולם" and today, once, and no alert when the cash matches', async () => {
   const w = world({ env: { writeDeals: true } })
   await startFromDeal(w.deps, 'deal-1')
   for (const [t, a] of [['offer', 'לוקח'], ['price', '70'], ['approval', 'מאשר'], ['assigned', 'אספתי']]) await applyAnswer(w.deps, 1, t, a, 'whatsapp', TEST)
   assert.deepEqual(w.dealWrites, [{ id: 'deal-1', fields: { production_status: 'הזמנה נשלחה לשליח הפרטי' } }])
   await applyAnswer(w.deps, 1, 'picked', 'מסרתי', 'whatsapp', TEST)
-  assert.deepEqual(w.dealWrites[1], { id: 'deal-1', fields: { production_status: 'ההזמנה נמסרה' } }, 'delivered is written at "מסרתי", before the cash amount')
+  assert.deepEqual(
+    w.dealWrites[1],
+    { id: 'deal-1', fields: { production_status: 'ההזמנה נמסרה', order_stage: 'ההזמנה נמסרה', payment_status: 'שולם', paid_date: israelDate() } },
+    'written at "מסרתי", before the cash amount; the invoice itself is left to Make'
+  )
   await applyAnswer(w.deps, 1, 'cash', '1499', 'whatsapp', TEST)
   assert.equal(w.dealWrites.length, 2, 'the cash answer does not write it again')
+  assert.ok(!w.sent.some((m) => m.msg_type === 'owner_alert'), 'the expected amount: no alert')
+})
+
+test('cash reported differs from the deal: the rules still apply, Eliav gets expected and reported', async () => {
+  const w = world({ env: { writeDeals: true } })
+  await startFromDeal(w.deps, 'deal-1')
+  for (const [t, a] of [['offer', 'לוקח'], ['price', '70'], ['approval', 'מאשר'], ['assigned', 'אספתי'], ['picked', 'מסרתי']]) await applyAnswer(w.deps, 1, t, a, 'whatsapp', TEST)
+  assert.equal((await applyAnswer(w.deps, 1, 'cash', '1400', 'whatsapp', TEST)).stage, 'delivered')
+  assert.equal(w.dealWrites[1].fields.payment_status, 'שולם', 'still marked paid')
+  const alert = w.sent.find((m) => m.msg_type === 'owner_alert')
+  assert.ok(alert, 'Eliav is told')
+  assert.match(alert.reason, /1,499/)
+  assert.match(alert.reason, /1,400/)
+  assert.ok(w.events.some((e) => e.kind === 'cash_mismatch'))
+})
+
+test('split payment: "מסרתי" sets only balance_paid_by, never payment_status; the balance is the expected cash', async () => {
+  const w = world({ env: { writeDeals: true } })
+  Object.assign(w.deal.custom_fields, { pays_by: 'תשלום משולב', balance_amount: '500' })
+  await startFromDeal(w.deps, 'deal-1')
+  for (const [t, a] of [['offer', 'לוקח'], ['price', '70'], ['approval', 'מאשר'], ['assigned', 'אספתי'], ['picked', 'מסרתי'], ['cash', '500']]) await applyAnswer(w.deps, 1, t, a, 'whatsapp', TEST)
+  assert.deepEqual(w.dealWrites[1].fields, { production_status: 'ההזמנה נמסרה', order_stage: 'ההזמנה נמסרה', balance_paid_by: 'מזומן' })
+  assert.ok(!w.sent.some((m) => m.msg_type === 'owner_alert'))
+})
+
+test('payment rules on "מסרתי", read from the deal as it is then', () => {
+  const d = (cf, amount = 1) => ({ amount, custom_fields: cf })
+  const today = '2026-12-03'
+  assert.deepEqual(paymentOnDelivered(d({ pays_by: 'מזומן', payment_status: 'ממתין לתשלום' }), today).fields, { payment_status: 'שולם', paid_date: today })
+  assert.deepEqual(paymentOnDelivered(d({ pays_by: 'מזומן', payment_status: 'שולם' }), today).fields, {}, 'already paid: untouched')
+  assert.deepEqual(paymentOnDelivered(d({ pays_by: 'תשלום משולב', balance_amount: 1 }), today).fields, { balance_paid_by: 'מזומן' })
+  assert.deepEqual(paymentOnDelivered(d({ pays_by: 'תשלום משולב', balance_amount: 1, balance_paid_by: 'ביט' }), today).fields, {}, 'balance already marked: untouched')
+  assert.deepEqual(paymentOnDelivered(d({ pays_by: 'תשלום משולב', balance_amount: 0 }), today).fields, {}, 'no balance: untouched')
+  for (const p of ['אשראי', 'ההעברה בנקאית', 'ביט מאובטח']) assert.deepEqual(paymentOnDelivered(d({ pays_by: p, payment_status: 'ממתין לתשלום' }), today).fields, {}, `${p} not paid: untouched`)
+  assert.equal(cashMismatch(1, 1), null)
+  assert.equal(cashMismatch(0, 50), null, 'nothing was expected: no alert')
+  assert.match(cashMismatch(1499, 1450), /צפוי ₪1,499, השליח דיווח ₪1,450/)
 })
 
 test('Commanda deal: paid by card (no cash), "מסרתי" closes it and writes delivered once', async () => {
@@ -226,8 +267,17 @@ test('Commanda deal: paid by card (no cash), "מסרתי" closes it and writes d
   await startFromDeal(w.deps, 'deal-1')
   for (const [t, a] of [['offer', 'אני אוסף'], ['price', '70'], ['approval', 'מאשר'], ['assigned', 'אספתי']]) await applyAnswer(w.deps, 1, t, a, 'whatsapp', TEST)
   assert.equal((await applyAnswer(w.deps, 1, 'picked', 'מסרתי', 'whatsapp', TEST)).stage, 'delivered')
-  assert.deepEqual(w.dealWrites.map((x) => x.fields.production_status), ['הזמנה נשלחה לשליח הפרטי', 'ההזמנה נמסרה'])
+  assert.deepEqual(w.dealWrites.map((x) => x.fields), [{ production_status: 'הזמנה נשלחה לשליח הפרטי' }, { production_status: 'ההזמנה נמסרה', order_stage: 'ההזמנה נמסרה' }], 'already paid: only the stage')
   assert.ok(!w.sent.some((m) => m.msg_type === 'cash'), 'no cash question when nothing to collect')
+})
+
+test('test mode touches only test deals: a real deal goes to the courier even while the test phone is set', async () => {
+  const w = world()
+  w.deal.custom_fields.recipient_phone = '050-000-0009' // a real customer
+  await startFromDeal(w.deps, 'deal-1')
+  assert.equal(w.sent[0].to_phone, OR.phone, 'the offer reaches Or, not the test phone')
+  assert.equal((await applyAnswer(w.deps, 1, 'offer', 'לוקח', 'whatsapp', TEST)).ignored, 'wrong_sender', 'the test phone cannot answer a real deal')
+  assert.equal((await applyAnswer(w.deps, 1, 'offer', 'לוקח', 'whatsapp', OR.phone)).stage, 'price')
 })
 
 test('each message sends exactly the fields its Commanda object has', () => {
@@ -247,7 +297,7 @@ test('each message sends exactly the fields its Commanda object has', () => {
   const job = { id: 9, city: 'חולון', price: 80, customer_name: 'ישראל ישראלי', customer_phone: '0500000009', address: 'הרצל 1', note: '', cash_due: 0, product: 'צמיד', collector: 'runner', runner_phone: '0520000011', stuck_reason: 'בדיקה' }
   assert.deepEqual(Object.keys(MESSAGE_OBJECTS).sort(), Object.keys(OBJECT_FIELDS).sort(), 'every message type has a Commanda object')
   for (const [type, fields] of Object.entries(OBJECT_FIELDS)) {
-    const f = messageFields(type, { job, courier: OREN, link: 'https://x.test/c/a', ownerPhone: OWNER })
+    const f = messageFields(type, { job, courier: OR, link: 'https://x.test/c/a', ownerPhone: OWNER })
     assert.deepEqual(Object.keys(f).sort(), [...fields].sort(), type)
   }
 })
@@ -255,13 +305,13 @@ test('each message sends exactly the fields its Commanda object has', () => {
 test('Or sends another courier: phone from a contact card, the courier gets the job, picked and cash go to him', async () => {
   const w = world({ env: { testPhone: '' } })
   await startFromDeal(w.deps, 'deal-1')
-  const or = (t, a) => applyAnswer(w.deps, 1, t, a, 'whatsapp', OREN.phone)
+  const or = (t, a) => applyAnswer(w.deps, 1, t, a, 'whatsapp', OR.phone)
   assert.equal((await or('offer', 'שליח אחר אוסף')).stage, 'price')
   assert.equal(w.jobs.get(1).collector, 'runner')
   await or('price', '70')
   assert.equal((await applyAnswer(w.deps, 1, 'approval', 'מאשר', 'whatsapp', OWNER)).stage, 'assigned')
   assert.equal(w.sent.at(-1).msg_type, 'runner_ask', 'Or is asked for the courier phone, not sent the pickup details')
-  assert.equal(w.sent.at(-1).to_phone, OREN.phone)
+  assert.equal(w.sent.at(-1).to_phone, OR.phone)
 
   // not a phone: asked again
   await or('runner_ask', 'עוד רגע')
@@ -277,7 +327,7 @@ test('Or sends another courier: phone from a contact card, the courier gets the 
   assert.ok(!Object.values(runnerJob).some((v) => String(v).includes('צמיד')), 'the courier never sees the product')
 
   // Or cannot press the courier's buttons, the courier can
-  assert.equal((await applyAnswer(w.deps, 1, 'runner_job', 'אספתי', 'whatsapp', OREN.phone)).ignored, 'wrong_sender')
+  assert.equal((await applyAnswer(w.deps, 1, 'runner_job', 'אספתי', 'whatsapp', OR.phone)).ignored, 'wrong_sender')
   assert.equal((await applyAnswer(w.deps, 1, 'runner_job', 'אספתי', 'whatsapp', '0520000011')).stage, 'picked')
   const onWay = w.sent.find((m) => m.msg_type === 'on_way')
   assert.equal(onWay.courier_phone, '0520000011', 'the customer gets the phone of whoever carries it')
@@ -292,7 +342,7 @@ test('Or replaces the courier: the new phone gets the job; the customer is never
   const now = Date.now()
   const w = world({ env: { testPhone: '' } })
   await startFromDeal(w.deps, 'deal-1')
-  const or = (t, a) => applyAnswer(w.deps, 1, t, a, 'whatsapp', OREN.phone)
+  const or = (t, a) => applyAnswer(w.deps, 1, t, a, 'whatsapp', OR.phone)
   await or('offer', 'שליח אחר אוסף')
   await or('price', '70')
   await applyAnswer(w.deps, 1, 'approval', 'מאשר', 'whatsapp', OWNER)
@@ -307,7 +357,7 @@ test('Or replaces the courier: the new phone gets the job; the customer is never
   // Wolt style: hours later the customer still gets nothing but the one "on the way" message; the courier is reminded
   w.jobs.get(1).stage_at = ago(now, 125)
   await runTimers(w.deps, now)
-  const toCustomer = w.sent.filter((m) => m.to_phone === '0500000009')
+  const toCustomer = w.sent.filter((m) => m.to_phone === '0500000001')
   assert.deepEqual(toCustomer.map((m) => m.msg_type), ['on_way'])
   assert.equal(toCustomer[0].courier_phone, '0520000022', 'with the phone of the courier who carries it')
   assert.equal(w.sent.at(-1).msg_type, 'picked')

@@ -1,4 +1,4 @@
-/* שליחויות > פעילים: private-courier deliveries (Oren, Robi) that are not finished yet.
+/* שליחויות > פעילים: private-courier deliveries (Or) that are not finished yet.
    Read only for now; the manual actions (נאסף, נמסר, שיבוץ, ביטול) come with the courier service. */
 import Icon from '../Icon'
 import { Empty, Pill } from '../kit'

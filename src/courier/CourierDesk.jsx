@@ -1,6 +1,6 @@
-/* Oren's dashboard (his personal link). Built on the courier-desk structure, in Ice Diamonds' own navy and gold
+/* Or's dashboard (his personal link). Built on the courier-desk structure, in Ice Diamonds' own navy and gold
    so it never looks like the office system:
-   Amit: view only. Oren marks everything in WhatsApp; this page only shows.
+   Amit: view only. Or marks everything in WhatsApp; this page only shows.
    עכשיו: what is open right now.
    החודש: one loud card "סגרת ב<month>", six months of activity, and the month as a diary by day.
    מזומן: cash still with him, until Eliav marks it arrived in the office.

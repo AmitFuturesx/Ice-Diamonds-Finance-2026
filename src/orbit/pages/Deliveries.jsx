@@ -23,7 +23,7 @@ export default function Deliveries(props) {
   const monthLabel = monthObj ? (monthObj.name.includes(String(monthObj.year)) ? monthObj.name : `${monthObj.name} ${monthObj.year}`) : ''
   const price = (d) => Number(d.price) || 0
   const net = deliveries.reduce((a, d) => a + price(d), 0)
-  // each delivery carries its own VAT: manual 18%, Oren and Robi 0 (their price is final)
+  // each delivery carries its own VAT: manual 18%, private couriers 0 (their price is final)
   const vat = deliveries.reduce((a, d) => a + price(d) * deliveryVat(d), 0)
   const noVat = deliveries.filter((d) => deliveryVat(d) === 0).length
   const [tab, setTab] = useState('active')

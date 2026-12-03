@@ -174,7 +174,7 @@ async function manualPost(d, request) {
   const now = new Date().toISOString()
   if (b.action === 'cash_arrived') {
     if (!/^[0-9a-f-]{36}$/.test(String(b.courier_id || ''))) return fail(400, 'שליח לא תקין')
-    // all of his cash that is still out; Oren no longer reports handing it over, the office just confirms it arrived
+    // all of his cash that is still out; the courier no longer reports handing it over, the office just confirms it arrived
     const rows = await d.update(`courier_jobs?courier_id=eq.${b.courier_id}&stage=eq.delivered&cash_collected=gt.0&cash_arrived_at=is.null`, { cash_arrived_at: now })
     for (const j of rows || []) await d.insert('courier_events', [{ job_id: j.id, kind: 'cash_arrived', detail: { source: 'office' } }])
     return json(200, { ok: true, count: (rows || []).length })
