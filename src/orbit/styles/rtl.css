@@ -92,6 +92,28 @@ html {
   width: 72%;
   height: 72%;
 }
+/* the image logo is a black disc: it fills the round mark edge to edge */
+.ice-brand-mark {
+  overflow: hidden;
+  background: #000;
+}
+.ice-brand-mark .ice-logo-img {
+  width: 100%;
+  height: 100%;
+}
+.ice-logo-img {
+  display: block;
+  border-radius: 50%;
+  object-fit: cover;
+}
+/* the old mark spun on hover; a crown must stay upright */
+.brand:hover .ice-brand-mark {
+  rotate: 0deg;
+  scale: 1.06;
+}
+.ice-brand-mark {
+  transition: scale 0.3s ease;
+}
 .ice-email {
   display: block;
   max-width: 10.5rem;
